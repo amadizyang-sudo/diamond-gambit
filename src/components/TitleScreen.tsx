@@ -50,7 +50,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             牌組構築 × 數據連乘 × 魔球總管棒球
           </div>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight sd-font-display text-[var(--accent-primary)]">
-            SABER DECK
+            DIAMOND GAMBIT
           </h1>
           <p className="text-sm sm:text-base font-bold text-[var(--text-main)]">
             《魔球牌局》— 用底薪怪才與進階數據稱霸世界大賽

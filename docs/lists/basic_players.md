@@ -1,4 +1,4 @@
-# 《SABER DECK：魔球牌局》基礎球員名單（25 人基礎隨機庫）
+# 《DIAMOND GAMBIT：魔球牌局》基礎球員名單（25 人基礎隨機庫）
 
 > **來源程式檔案**：`src/data/players.ts`（`BASIC_BATTERS`、`BASIC_PITCHERS`）  
 > **開局抽籤規則**：從本名單隨機分配 `1 捕手(C) + 4 內野手(IF) + 3 外野手(OF) + 1 指定打擊(DH)` 共 9 打者，與 `1 先發(SP) + 2 牛棚(RP/CP)` 共 3 投手。
@@ -8,7 +8,7 @@
 ## 給 Gemini 的修改／擴充 Prompt 範本
 
 ```text
-請幫我修改或新增《SABER DECK：魔球牌局》的基礎球員名單：
+請幫我修改或新增《DIAMOND GAMBIT：魔球牌局》的基礎球員名單：
 1. 請維持下方 JSON 欄位結構不變（id、name、nickname、position、bats、tag、cost、con、eye、pwr、spd、passiveId、passiveDesc）。
 2. 基礎球員身價 cost 請維持在 2~4 之間，強調「偏科特色」而非全能。
 3. 若套用既有技能效果，請使用下方可用的 passiveId；若設計全新天賦，請在註解標明需要新增的引擎邏輯。

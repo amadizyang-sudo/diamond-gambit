@@ -37,7 +37,8 @@ import { RosterModal } from './components/RosterModal';
 import { RunSummaryView } from './components/RunSummaryView';
 import { Copy, Check } from 'lucide-react';
 
-const SAVE_KEY = 'saber_deck_save_v1';
+const SAVE_KEY = 'diamond_gambit_save_v1';
+const LEGACY_SAVE_KEY = 'saber_deck_save_v1';
 
 function makeTx(
   stage: number,
@@ -93,7 +94,7 @@ function createInitialTitleState(): RunState {
 
 function loadSavedRun(): RunState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RunState;
     if (parsed && parsed.lineup && parsed.lineup.length === 9) {

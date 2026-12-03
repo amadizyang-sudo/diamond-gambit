@@ -1,4 +1,4 @@
-# 《SABER DECK：魔球牌局》數據分析模型名單（20 個小丑牌模型）
+# 《DIAMOND GAMBIT：魔球牌局》數據分析模型名單（20 個小丑牌模型）
 
 > **來源程式檔案**：`src/data/models.ts`（`SABERMETRIC_MODELS`）與 `src/engine/gameEngine.ts`（`calculateClash`、`resolveAtBat`）  
 > **槽位規則**：玩家最多同時裝備 **5 個數據分析模型**，結算時依頂欄由左至右順序觸發（可自由調換排序）。
@@ -8,7 +8,7 @@
 ## 給 Gemini 的修改／擴充 Prompt 範本
 
 ```text
-請幫我修改或新增《SABER DECK：魔球牌局》的數據分析模型名單（類似 Balatro 的小丑牌）：
+請幫我修改或新增《DIAMOND GAMBIT：魔球牌局》的數據分析模型名單（類似 Balatro 的小丑牌）：
 1. 請維持下方 JSON 欄位結構（id、name、enName、category、rarity、price、desc）。
 2. category 可選值：mult（數值連乘）、rule（規則改寫）、economy（魔球經濟）、pitching（牛棚防禦）。
 3. rarity 可選值：common（普通，5G）、uncommon（罕見，6~7G）、rare（稀有，8~9G）、legendary（傳說，10G）。

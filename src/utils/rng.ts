@@ -40,7 +40,7 @@ function valueAtStep(seedHash: number, step: number): number {
 }
 
 export function createSeededRng(seed: string, startStep = 0): SeededRng {
-  const seedHash = hashStringToUint32(seed || 'SABER');
+  const seedHash = hashStringToUint32(seed || 'DIAMOND_GAMBIT');
   let step = startStep;
   return {
     next: () => {
