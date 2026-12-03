@@ -123,9 +123,20 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                         <div className="text-[11px] text-[var(--text-muted)]">{b.passiveDesc}</div>
                       </div>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-300 shrink-0">
-                      C{b.con} E{b.eye} P{b.pwr} S{b.spd}
-                    </span>
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300" title="擊球 CON">
+                        CON <span className="text-sm">{b.con}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300" title="選球 EYE">
+                        EYE <span className="text-sm">{b.eye}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400" title="長打 PWR">
+                        PWR <span className="text-sm">{b.pwr}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300" title="速度 SPD">
+                        SPD <span className="text-sm">{b.spd}</span>
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -144,8 +155,17 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                   </span>
                   <span className="font-mono text-amber-300">{p.cost}G</span>
                 </div>
-                <div className="font-mono text-slate-300">
-                  STF {p.stf} / CTL {p.ctl} / STA {p.sta} / 速球傾向 {p.fastballRate}%
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs font-black">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                    STF <span className="text-sm">{p.stf}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                    CTL <span className="text-sm">{p.ctl}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                    STA <span className="text-sm">{p.sta}</span>
+                  </span>
+                  <span className="text-amber-200 text-xs font-bold ml-1">速球傾向 {p.fastballRate}%</span>
                 </div>
                 <div className="text-[11px] text-[var(--text-muted)]">{p.passiveDesc}</div>
               </div>

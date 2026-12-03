@@ -568,9 +568,12 @@ export const MatchView: React.FC<MatchViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="font-mono text-[10px] shrink-0">
-                    C{b.con} E{b.eye} P{b.pwr}
-                  </span>
+                  <div className="flex items-center gap-1 font-mono text-[11px] font-black shrink-0">
+                    <span className="text-amber-300" title="擊球 CON">C{b.con}</span>
+                    <span className="text-sky-300" title="選球 EYE">E{b.eye}</span>
+                    <span className="text-rose-400" title="長打 PWR">P{b.pwr}</span>
+                    <span className="text-emerald-300" title="速度 SPD">S{b.spd}</span>
+                  </div>
                 </div>
               );
             })}
@@ -833,7 +836,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   {match.playerWon
                     ? run.stage === 9 && !run.endlessMode
                       ? '領取世界大賽冠軍獎盃！'
-                      : '領取獎金並進入球團商店 →'
+                      : '領取獎金並進入球團辦公室 →'
                     : '結算戰績 →'}
                 </button>
               </div>
@@ -1029,7 +1032,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   {match.playerWon
                     ? run.stage === 9 && !run.endlessMode
                       ? '領取世界大賽冠軍獎盃！'
-                      : '領取獎金並進入球團商店 →'
+                      : '領取獎金並進入球團辦公室 →'
                     : '結算戰績 →'}
                 </button>
               </div>

@@ -14,6 +14,8 @@ import {
   Cpu,
   Layers,
   ShieldAlert,
+  Users,
+  GripVertical,
 } from 'lucide-react';
 
 interface ShopViewProps {
@@ -24,9 +26,12 @@ interface ShopViewProps {
   onBuyTactic: (tactic: TacticCardDef) => void;
   onUpgradeCard: (cardUid: string) => void;
   onRemoveCard: (cardUid: string) => void;
+  onReorderBatter: (fromIndex: number, toIndex: number) => void;
   onRerollShop: () => void;
   onNextMatch: () => void;
 }
+
+type ShopTab = 'freeAgents' | 'models' | 'tactics' | 'facility';
 
 const POS_BADGE: Record<string, string> = {
   C: 'bg-purple-500/25 text-purple-200 border-purple-400/50',
@@ -43,26 +48,57 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onBuyTactic,
   onUpgradeCard,
   onRemoveCard,
+  onReorderBatter,
   onRerollShop,
   onNextMatch,
 }) => {
   const shop = run.shop!;
+  const [activeTab, setActiveTab] = useState<ShopTab>('freeAgents');
   const [pendingBatter, setPendingBatter] = useState<Batter | null>(null);
   const [pendingPitcher, setPendingPitcher] = useState<Pitcher | null>(null);
   const [facilityMode, setFacilityMode] = useState<'upgrade' | 'remove' | null>(null);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
 
   const nextEnemy = getEnemyForStage(run.stage);
   const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers);
   const reward = shop.lastRewardBreakdown;
 
+  const tabs: { id: ShopTab; label: string; badge: string; icon: React.ReactNode }[] = [
+    {
+      id: 'freeAgents',
+      label: '自由球員市場',
+      badge: `${shop.batters.length + (shop.pitcher ? 1 : 0)}`,
+      icon: <UserPlus className="w-4 h-4" />,
+    },
+    {
+      id: 'models',
+      label: '數據分析模型',
+      badge: `${shop.models.length}`,
+      icon: <Cpu className="w-4 h-4" />,
+    },
+    {
+      id: 'tactics',
+      label: '雙面戰術卡',
+      badge: `${shop.tactics.length}`,
+      icon: <Layers className="w-4 h-4" />,
+    },
+    {
+      id: 'facility',
+      label: '球團訓練設施',
+      badge: `${(shop.upgradeUsed ? 0 : 1) + (shop.removeUsed ? 0 : 1)}`,
+      icon: <Wrench className="w-4 h-4" />,
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-3 flex-1">
-      {/* Top Reward Banner & Next Match Preview */}
+      {/* Top Header: 球團辦公室 + Reward Breakdown + Actions */}
       <div className="sd-panel p-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg font-black text-[var(--accent-primary)]">
-              球團辦公室與自由市場商店
+            <h2 className="text-lg sm:text-xl font-black text-[var(--accent-primary)]">
+              球團辦公室
             </h2>
             {reward && (
               <span className="text-xs px-2.5 py-1 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-mono">
@@ -96,234 +132,442 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </div>
 
-      {/* Main Shop Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1">
-        {/* Left 8 cols: Free Agent Players (3 Batters + 1 Pitcher) & Sabermetric Models */}
-        <div className="lg:col-span-8 flex flex-col gap-3">
-          {/* Free Agent Players: 3 Batters + 1 Pitcher */}
-          <div className="sd-panel p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-black text-emerald-300 flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4" />
-                自由市場球員區（3 打者 + 1 投手 • 替換舊球員退回 +1G）
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                打者可替換同守備位置 (C / IF / OF) 或 DH
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {shop.batters.map((b) => (
-                <div
-                  key={b.id}
-                  className="p-2.5 rounded bg-black/30 border border-white/15 flex flex-col justify-between gap-2 text-xs"
+      {/* Main 2-Column Layout: Left = Tabbed Office Store | Right = Live Lineup & Pitchers */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 items-start">
+        {/* Left 7 Cols: Tab Selector + Active Store Page */}
+        <div className="lg:col-span-7 flex flex-col gap-3">
+          {/* Tab Navigation Bar */}
+          <div className="sd-panel p-2 flex flex-wrap gap-1.5">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`sd-btn flex-1 min-w-[130px] px-3 py-2 text-xs flex items-center justify-center gap-1.5 ${
+                    isActive
+                      ? 'bg-[var(--accent-primary)] text-slate-950 font-black shadow'
+                      : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
+                  }`}
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${POS_BADGE[b.position]}`}>
-                          {b.position}
-                        </span>
-                        <span className="font-bold text-white">{b.name}</span>
-                        <span className="text-[10px] text-slate-300">
-                          ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左' : '右'})
-                        </span>
-                      </div>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-bold">
-                        {b.cost}G
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono text-[11px] mt-1.5 text-slate-200">
-                      <span>CON <b>{b.con}</b></span>
-                      <span className="text-sky-300">EYE <b>{b.eye}</b></span>
-                      <span className="text-orange-300">PWR <b>{b.pwr}</b></span>
-                      <span className="text-emerald-300">SPD <b>{b.spd}</b></span>
-                    </div>
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {b.passiveDesc}
-                    </p>
-                  </div>
-                  <button
-                    disabled={run.gold < b.cost}
-                    onClick={() => setPendingBatter(b)}
-                    className="sd-btn w-full py-1.5 text-xs bg-emerald-600/85 hover:bg-emerald-500 text-white"
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
+                      isActive ? 'bg-black/25 text-slate-950' : 'bg-black/35 text-amber-300'
+                    }`}
                   >
-                    簽下 {b.position}（{b.cost}G）→ 選擇替換位置
-                  </button>
-                </div>
-              ))}
-
-              {/* 1 Pitcher Slot */}
-              {shop.pitcher ? (
-                <div className="p-2.5 rounded bg-sky-950/40 border border-sky-400/40 flex flex-col justify-between gap-2 text-xs">
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded bg-sky-500/30 border border-sky-400 text-sky-200 text-[10px] font-black">
-                          {shop.pitcher.role}
-                        </span>
-                        <span className="font-bold text-white">{shop.pitcher.name}</span>
-                        <span className="text-[10px] text-slate-300">
-                          ({shop.pitcher.throws === 'L' ? '左投' : '右投'})
-                        </span>
-                      </div>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-bold">
-                        {shop.pitcher.cost}G
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono text-[11px] mt-1.5 text-slate-200">
-                      <span>STF <b>{shop.pitcher.stf}</b></span>
-                      <span>CTL <b>{shop.pitcher.ctl}</b></span>
-                      <span>STA <b>{shop.pitcher.sta}</b></span>
-                      <span className="text-amber-200">速球 {shop.pitcher.fastballRate}%</span>
-                    </div>
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
-                      {shop.pitcher.passiveDesc}
-                    </p>
-                  </div>
-                  <button
-                    disabled={run.gold < shop.pitcher.cost}
-                    onClick={() => setPendingPitcher(shop.pitcher)}
-                    className="sd-btn w-full py-1.5 text-xs bg-sky-600/85 hover:bg-sky-500 text-white"
-                  >
-                    簽下投手（{shop.pitcher.cost}G）→ 選擇替換輪值
-                  </button>
-                </div>
-              ) : (
-                <div className="p-4 rounded border border-dashed border-white/15 flex items-center justify-center text-xs text-[var(--text-muted)]">
-                  本期自由市場投手已簽約完畢
-                </div>
-              )}
-            </div>
+                    {tab.badge}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Sabermetric Models (2 slots) */}
-          <div className="sd-panel p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-black text-amber-300 flex items-center gap-1.5">
-                <Cpu className="w-4 h-4" />
-                數據分析模型（小丑牌槽位 {run.models.length}/5）
-              </span>
-              {run.models.length >= 5 && (
-                <span className="text-[11px] text-rose-300 font-bold">
-                  槽位已滿！請將滑鼠移到頂欄舊模型點「出售」騰出空間
+          {/* Tab Page 1: 自由球員市場 */}
+          {activeTab === 'freeAgents' && (
+            <div className="sd-panel p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-black text-emerald-300 flex items-center gap-1.5">
+                  <UserPlus className="w-4 h-4" />
+                  自由球員市場（3 打者 + 1 投手 • 替換舊球員退回 +1G）
                 </span>
-              )}
-            </div>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  打者可替換同守備位置 (C / IF / OF) 或 DH
+                </span>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {shop.models.length === 0 ? (
-                <div className="col-span-2 py-4 text-center text-xs text-[var(--text-muted)]">
-                  本期數據模型已售罄（可按刷新）
-                </div>
-              ) : (
-                shop.models.map((m) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {shop.batters.map((b) => (
                   <div
-                    key={m.id}
-                    className="p-2.5 rounded bg-amber-950/25 border border-amber-400/40 flex flex-col justify-between gap-2 text-xs"
+                    key={b.id}
+                    className="p-3 rounded bg-black/30 border border-white/15 flex flex-col justify-between gap-2.5 text-xs"
                   >
                     <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-black text-amber-200">{m.name}</span>
-                        <span className="font-mono font-bold text-amber-300">{m.price}G</span>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${POS_BADGE[b.position]}`}>
+                            {b.position}
+                          </span>
+                          <span className="font-bold text-sm text-white">{b.name}</span>
+                          <span className="text-[11px] text-slate-300">
+                            ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左' : '右'})
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-black text-xs">
+                          {b.cost}G
+                        </span>
                       </div>
-                      <div className="text-[10px] text-amber-300/70 mb-1">{m.enName}</div>
-                      <p className="text-[11px] text-slate-200 leading-snug">{m.desc}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs mt-2">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300 font-bold">
+                          CON <b className="text-sm">{b.con}</b>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300 font-bold">
+                          EYE <b className="text-sm">{b.eye}</b>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400 font-bold">
+                          PWR <b className="text-sm">{b.pwr}</b>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-bold">
+                          SPD <b className="text-sm">{b.spd}</b>
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] mt-2 leading-relaxed">
+                        {b.passiveDesc}
+                      </p>
                     </div>
                     <button
-                      disabled={run.gold < m.price || run.models.length >= 5}
-                      onClick={() => onBuyModel(m)}
-                      className="sd-btn w-full py-1.5 text-xs bg-amber-500 text-slate-950 font-black flex items-center justify-center gap-1"
+                      disabled={run.gold < b.cost}
+                      onClick={() => setPendingBatter(b)}
+                      className="sd-btn w-full py-2 text-xs bg-emerald-600/85 hover:bg-emerald-500 text-white"
                     >
-                      <Coins className="w-3.5 h-3.5" />
-                      購買模型（{m.price}G）
+                      簽下 {b.position}（{b.cost}G）→ 選擇替換位置
                     </button>
                   </div>
-                ))
-              )}
+                ))}
+
+                {/* 1 Pitcher Slot */}
+                {shop.pitcher ? (
+                  <div className="p-3 rounded bg-sky-950/40 border border-sky-400/40 flex flex-col justify-between gap-2.5 text-xs">
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/30 border border-sky-400 text-sky-200 text-[10px] font-black">
+                            {shop.pitcher.role}
+                          </span>
+                          <span className="font-bold text-sm text-white">{shop.pitcher.name}</span>
+                          <span className="text-[11px] text-slate-300">
+                            ({shop.pitcher.throws === 'L' ? '左投' : '右投'})
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-black text-xs">
+                          {shop.pitcher.cost}G
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs mt-2">
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400 font-bold">
+                          STF <b className="text-sm">{shop.pitcher.stf}</b>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300 font-bold">
+                          CTL <b className="text-sm">{shop.pitcher.ctl}</b>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-bold">
+                          STA <b className="text-sm">{shop.pitcher.sta}</b>
+                        </span>
+                        <span className="text-amber-200 text-[11px] font-bold">
+                          速球 {shop.pitcher.fastballRate}%
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] mt-2 leading-relaxed">
+                        {shop.pitcher.passiveDesc}
+                      </p>
+                    </div>
+                    <button
+                      disabled={run.gold < shop.pitcher.cost}
+                      onClick={() => setPendingPitcher(shop.pitcher)}
+                      className="sd-btn w-full py-2 text-xs bg-sky-600/85 hover:bg-sky-500 text-white"
+                    >
+                      簽下投手（{shop.pitcher.cost}G）→ 選擇替換輪值
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded border border-dashed border-white/15 flex items-center justify-center text-xs text-[var(--text-muted)]">
+                    本期自由球員市場投手已簽約完畢
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab Page 2: 數據分析模型 */}
+          {activeTab === 'models' && (
+            <div className="sd-panel p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                  <Cpu className="w-4 h-4" />
+                  數據分析模型（小丑牌槽位 {run.models.length}/5）
+                </span>
+                {run.models.length >= 5 && (
+                  <span className="text-xs text-rose-300 font-bold">
+                    槽位已滿！請將滑鼠移到頂欄舊模型點「出售」騰出空間
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {shop.models.length === 0 ? (
+                  <div className="col-span-2 py-8 text-center text-xs text-[var(--text-muted)]">
+                    本期數據分析模型已售罄（可點擊上方「重新球探刷新」）
+                  </div>
+                ) : (
+                  shop.models.map((m) => (
+                    <div
+                      key={m.id}
+                      className="p-3.5 rounded bg-amber-950/25 border border-amber-400/40 flex flex-col justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-black text-sm text-amber-200">{m.name}</span>
+                          <span className="font-mono font-black text-sm text-amber-300">{m.price}G</span>
+                        </div>
+                        <div className="text-[11px] text-amber-300/70 mb-1.5">{m.enName}</div>
+                        <p className="text-xs text-slate-200 leading-relaxed">{m.desc}</p>
+                      </div>
+                      <button
+                        disabled={run.gold < m.price || run.models.length >= 5}
+                        onClick={() => onBuyModel(m)}
+                        className="sd-btn w-full py-2 text-xs bg-amber-500 text-slate-950 font-black flex items-center justify-center gap-1"
+                      >
+                        <Coins className="w-3.5 h-3.5" />
+                        購買模型（{m.price}G）
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab Page 3: 雙面戰術卡 */}
+          {activeTab === 'tactics' && (
+            <div className="sd-panel p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-black text-orange-300 flex items-center gap-1.5">
+                  <Layers className="w-4 h-4" />
+                  雙面戰術卡補強（目前牌庫 {run.deck.length} 張）
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {shop.tactics.length === 0 ? (
+                  <div className="col-span-2 py-8 text-center text-xs text-[var(--text-muted)]">
+                    本期雙面戰術卡已售罄（可按刷新）
+                  </div>
+                ) : (
+                  shop.tactics.map((t) => (
+                    <div
+                      key={t.id}
+                      className="p-3.5 rounded bg-black/30 border border-white/15 flex flex-col justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-bold">
+                          <span className="text-sm text-white">
+                            {t.offName} / {t.defName}
+                          </span>
+                          <span className="font-mono text-sm text-amber-300">{t.shopPrice}G</span>
+                        </div>
+                        <div className="p-2 rounded bg-orange-950/40 border border-orange-400/30 text-orange-200 leading-snug">
+                          <strong>進攻面（{t.cost}費）：</strong>{t.offDesc}
+                        </div>
+                        <div className="p-2 rounded bg-sky-950/40 border border-sky-400/30 text-sky-200 leading-snug">
+                          <strong>守備面（{t.cost}費）：</strong>{t.defDesc}
+                        </div>
+                      </div>
+                      <button
+                        disabled={run.gold < t.shopPrice}
+                        onClick={() => onBuyTactic(t)}
+                        className="sd-btn w-full py-2 text-xs bg-orange-600/85 hover:bg-orange-500 text-white"
+                      >
+                        加入牌庫（{t.shopPrice}G）
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab Page 4: 球團訓練設施 */}
+          {activeTab === 'facility' && (
+            <div className="sd-panel p-3.5 space-y-3">
+              <span className="text-sm font-black text-cyan-300 flex items-center gap-1.5">
+                <Wrench className="w-4 h-4" />
+                球團訓練設施（每輪商店各限使用一次）
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  disabled={shop.upgradeUsed || run.gold < 5}
+                  onClick={() => setFacilityMode('upgrade')}
+                  className="sd-btn p-4 text-left bg-cyan-950/50 border-cyan-400/50 text-cyan-100 flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-black text-sm flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-300" />
+                      特訓升級戰術卡
+                    </span>
+                    <span className="font-mono font-black text-amber-300">
+                      {shop.upgradeUsed ? '已使用' : '5G'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-cyan-200/80 font-normal">
+                    挑選牌庫中 1 張雙面戰術卡進行特訓，升級為強力 `+` 強化版（降費或強化數值）。
+                  </p>
+                </button>
+
+                <button
+                  disabled={shop.removeUsed || run.gold < 4 || run.deck.length <= 6}
+                  onClick={() => setFacilityMode('remove')}
+                  className="sd-btn p-4 text-left bg-rose-950/40 border-rose-400/50 text-rose-100 flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-black text-sm flex items-center gap-1.5">
+                      <Trash2 className="w-4 h-4 text-rose-300" />
+                      精簡移除戰術卡
+                    </span>
+                    <span className="font-mono font-black text-amber-300">
+                      {shop.removeUsed ? '已使用' : '4G'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-rose-200/80 font-normal">
+                    永久移除 1 張不需要的戰術牌，提高核心關鍵牌的抽牌穩定度（牌庫至少保留 6 張）。
+                  </p>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Next Enemy Scout Card (always handy below tabs) */}
+          <div className="sd-panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="space-y-0.5">
+              <div className="font-black text-rose-300 flex items-center gap-1.5">
+                <ShieldAlert className="w-4 h-4" />
+                下戰情蒐：{nextEnemy.stageLabel} • {nextEnemy.name}
+              </div>
+              <p className="text-[var(--text-muted)]">
+                <strong className="text-amber-300">{nextEnemy.quirkTitle}：</strong>
+                {nextEnemy.quirkDesc}
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Right 4 cols: Dual-Sided Tactic Cards + Training Facilities + Next Boss Intel */}
-        <div className="lg:col-span-4 flex flex-col gap-3">
-          {/* Dual-Sided Tactics */}
-          <div className="sd-panel p-3 space-y-2">
-            <span className="text-sm font-black text-orange-300 flex items-center gap-1.5">
-              <Layers className="w-4 h-4" />
-              雙面戰術卡補強
-            </span>
-            {shop.tactics.length === 0 ? (
-              <div className="py-3 text-center text-xs text-[var(--text-muted)]">本期戰術卡已售罄</div>
-            ) : (
-              shop.tactics.map((t) => (
-                <div
-                  key={t.id}
-                  className="p-2.5 rounded bg-black/30 border border-white/15 text-xs space-y-1.5"
-                >
-                  <div className="flex items-center justify-between font-bold">
-                    <span className="text-white">
-                      {t.offName} / {t.defName}
-                    </span>
-                    <span className="font-mono text-amber-300">{t.shopPrice}G</span>
-                  </div>
-                  <div className="text-[11px] text-orange-200">攻：{t.offDesc}</div>
-                  <div className="text-[11px] text-sky-200">守：{t.defDesc}</div>
-                  <button
-                    disabled={run.gold < t.shopPrice}
-                    onClick={() => onBuyTactic(t)}
-                    className="sd-btn w-full py-1.5 text-xs bg-orange-600/85 hover:bg-orange-500 text-white"
+        {/* Right 5 Cols: Always-Visible Live Lineup (Drag-and-Drop!) & Pitching Staff */}
+        <div className="lg:col-span-5 sd-panel p-3 flex flex-col gap-3">
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-sm font-black text-[var(--accent-primary)] flex items-center gap-1.5">
+                <Users className="w-4 h-4" />
+                目前打序陣容（可拖曳排棒次）
+              </span>
+              <span className="text-[11px] font-mono text-emerald-300">
+                總身價 {myTeamCost}G
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {run.lineup.map((b, idx) => {
+                const role = b.slotRole ?? b.position;
+                const isDragging = dragIndex === idx;
+                const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
+                return (
+                  <div
+                    key={`${b.id}_${idx}`}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragIndex(idx);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(idx));
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (overIndex !== idx) setOverIndex(idx);
+                    }}
+                    onDragLeave={() => {
+                      if (overIndex === idx) setOverIndex(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const raw = e.dataTransfer.getData('text/plain');
+                      const from = dragIndex !== null ? dragIndex : Number(raw);
+                      if (!Number.isNaN(from) && from !== idx) {
+                        onReorderBatter(from, idx);
+                      }
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }}
+                    title={`${b.name}：${b.passiveDesc}`}
+                    className={`px-2 py-1.5 rounded border flex flex-wrap items-center justify-between gap-1.5 transition-all cursor-grab active:cursor-grabbing ${
+                      isDragging
+                        ? 'opacity-45 border-dashed border-amber-400 bg-amber-500/10'
+                        : isDropTarget
+                        ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/60'
+                        : 'bg-black/30 border-white/10 hover:border-amber-400/50'
+                    }`}
                   >
-                    加入牌庫（{t.shopPrice}G）
-                  </button>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <GripVertical className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                      <span className="font-mono font-black text-xs text-amber-300 w-4 text-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className={`px-1.5 py-0.2 rounded border text-[10px] font-black shrink-0 ${POS_BADGE[role]}`}>
+                        {role}
+                      </span>
+                      <span className="font-bold text-xs text-white truncate max-w-[115px]">
+                        {b.name}
+                      </span>
+                      <span className="text-[10px] text-slate-300 shrink-0">
+                        ({b.bats === 'S' ? '兩' : b.bats === 'L' ? '左' : '右'})
+                      </span>
+                    </div>
+
+                    {/* Enlarged Color-Coded Batter Stats */}
+                    <div className="flex items-center gap-1 font-mono text-xs font-black shrink-0 ml-auto">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300" title="擊球 CON">
+                        C<span className="text-[13px] ml-0.5">{b.con}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300" title="選球 EYE">
+                        E<span className="text-[13px] ml-0.5">{b.eye}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400" title="長打 PWR">
+                        P<span className="text-[13px] ml-0.5">{b.pwr}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300" title="速度 SPD">
+                        S<span className="text-[13px] ml-0.5">{b.spd}</span>
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Pitching Staff Right Below Lineup */}
+          <div className="pt-2 border-t border-white/15 space-y-1.5">
+            <div className="text-xs font-black text-sky-300">目前投手輪值與牛棚</div>
+            {run.pitchers.map((p, idx) => (
+              <div
+                key={`${p.id}_${idx}`}
+                className="px-2.5 py-2 rounded bg-sky-950/30 border border-sky-400/25 flex flex-wrap items-center justify-between gap-1.5"
+                title={p.passiveDesc}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-200 text-[10px] font-black shrink-0">
+                    {idx === 0 ? 'SP' : p.role}
+                  </span>
+                  <span className="font-bold text-xs text-white truncate">{p.name}</span>
+                  <span className="text-[10px] text-slate-300">
+                    ({p.throws === 'L' ? '左投' : '右投'})
+                  </span>
                 </div>
-              ))
-            )}
-          </div>
 
-          {/* Training Facilities */}
-          <div className="sd-panel p-3 space-y-2">
-            <span className="text-sm font-black text-cyan-300 flex items-center gap-1.5">
-              <Wrench className="w-4 h-4" />
-              球團訓練設施
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                disabled={shop.upgradeUsed || run.gold < 5}
-                onClick={() => setFacilityMode('upgrade')}
-                className="sd-btn p-2.5 text-xs bg-cyan-900/50 border-cyan-400/50 text-cyan-100 flex flex-col items-center gap-1"
-              >
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span className="font-bold">特訓升級卡</span>
-                <span className="text-[10px] font-mono">
-                  {shop.upgradeUsed ? '已使用' : '5G'}
-                </span>
-              </button>
-
-              <button
-                disabled={shop.removeUsed || run.gold < 4 || run.deck.length <= 6}
-                onClick={() => setFacilityMode('remove')}
-                className="sd-btn p-2.5 text-xs bg-rose-900/40 border-rose-400/50 text-rose-100 flex flex-col items-center gap-1"
-              >
-                <Trash2 className="w-4 h-4 text-rose-300" />
-                <span className="font-bold">精簡移牌</span>
-                <span className="text-[10px] font-mono">
-                  {shop.removeUsed ? '已使用' : '4G'}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Next Enemy Scout Card */}
-          <div className="sd-panel p-3 space-y-1.5 text-xs">
-            <div className="font-black text-rose-300 flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4" />
-              下戰敵情：{nextEnemy.name}
-            </div>
-            <div className="text-amber-300 font-bold">{nextEnemy.quirkTitle}</div>
-            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-              {nextEnemy.quirkDesc}
-            </p>
+                {/* Enlarged Color-Coded Pitcher Stats */}
+                <div className="flex items-center gap-1 font-mono text-xs font-black shrink-0 ml-auto">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400" title="球威 STF">
+                    威<span className="text-[13px] ml-0.5">{p.stf}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300" title="控球 CTL">
+                    控<span className="text-[13px] ml-0.5">{p.ctl}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300" title="體力 STA">
+                    體<span className="text-[13px] ml-0.5">{p.sta}</span>
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -363,9 +607,12 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       </span>
                       <span className="font-bold text-white">{existing.name}</span>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-300">
-                      C{existing.con} E{existing.eye} P{existing.pwr} S{existing.spd}
-                    </span>
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-black">
+                      <span className="text-amber-300">C{existing.con}</span>
+                      <span className="text-sky-300">E{existing.eye}</span>
+                      <span className="text-rose-400">P{existing.pwr}</span>
+                      <span className="text-emerald-300">S{existing.spd}</span>
+                    </div>
                   </button>
                 );
               })}
@@ -403,9 +650,11 @@ export const ShopView: React.FC<ShopViewProps> = ({
                     </span>
                     <div className="text-[10px] text-slate-300">{existing.passiveDesc}</div>
                   </div>
-                  <span className="font-mono text-[11px]">
-                    STF {existing.stf} / CTL {existing.ctl}
-                  </span>
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-black">
+                    <span className="text-rose-400">威{existing.stf}</span>
+                    <span className="text-sky-300">控{existing.ctl}</span>
+                    <span className="text-emerald-300">體{existing.sta}</span>
+                  </div>
                 </button>
               ))}
             </div>

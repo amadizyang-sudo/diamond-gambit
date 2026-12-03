@@ -152,11 +152,19 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 font-mono text-[11px] shrink-0 ml-auto">
-                    <span title="擊球">CON <b>{b.con}</b></span>
-                    <span title="選球" className="text-sky-300">EYE <b>{b.eye}</b></span>
-                    <span title="長打" className="text-orange-300">PWR <b>{b.pwr}</b></span>
-                    <span title="速度" className="text-emerald-300">SPD <b>{b.spd}</b></span>
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0 ml-auto">
+                    <span title="擊球" className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                      CON <span className="text-sm">{b.con}</span>
+                    </span>
+                    <span title="選球" className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                      EYE <span className="text-sm">{b.eye}</span>
+                    </span>
+                    <span title="長打" className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                      PWR <span className="text-sm">{b.pwr}</span>
+                    </span>
+                    <span title="速度" className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                      SPD <span className="text-sm">{b.spd}</span>
+                    </span>
                   </div>
                 </div>
               );
@@ -182,11 +190,17 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   </span>
                   <span className="font-mono text-amber-300">{p.cost}G</span>
                 </div>
-                <div className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
-                  <span>STF <b>{p.stf}</b></span>
-                  <span>CTL <b>{p.ctl}</b></span>
-                  <span>STA <b>{p.sta}</b></span>
-                  <span className="text-amber-200">速球 {p.fastballRate}%</span>
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs font-black">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                    STF <span className="text-sm">{p.stf}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                    CTL <span className="text-sm">{p.ctl}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                    STA <span className="text-sm">{p.sta}</span>
+                  </span>
+                  <span className="text-amber-200 text-[11px] font-bold">速球 {p.fastballRate}%</span>
                 </div>
                 <div className="text-[11px] text-[var(--text-muted)]">{p.passiveDesc}</div>
               </div>

@@ -441,6 +441,7 @@ export function App() {
           onBuyTactic={handleBuyTactic}
           onUpgradeCard={handleUpgradeCard}
           onRemoveCard={handleRemoveCard}
+          onReorderBatter={handleReorderBatter}
           onRerollShop={handleRerollShop}
           onNextMatch={handleStartMatch}
         />
