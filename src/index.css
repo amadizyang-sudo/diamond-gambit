@@ -1,0 +1,207 @@
+@import "tailwindcss";
+
+/* ============================================================
+   SABER DECK: 3-THEME VISUAL SYSTEM
+   1. retro    - 復古魔球計分板 (2002 Oakland A's Fenway Green + Amber)
+   2. statcast - 現代 Statcast 轉播室 (Deep Navy + Neon Cyan/Red)
+   3. pixel    - 像素街機棒球風 (16-bit Arcade Crisp Borders)
+   ============================================================ */
+
+:root,
+[data-theme="retro"] {
+  --bg-main: #0c2317;
+  --bg-panel: #133121;
+  --bg-panel-alt: #193e2a;
+  --bg-card: #f6eedc;
+  --bg-card-dark: #10281b;
+  --text-main: #f4efe1;
+  --text-muted: #9ec0aa;
+  --text-card: #1d2b22;
+  --border-main: #2e5d41;
+  --border-accent: #f59e0b;
+  --accent-primary: #f59e0b;
+  --accent-secondary: #34d399;
+  --accent-offense: #ea580c;
+  --accent-defense: #0284c7;
+  --accent-danger: #ef4444;
+  --field-grass: #1a4d2e;
+  --field-grass-light: #215e39;
+  --field-dirt: #7c4a2d;
+  --font-display: 'JetBrains Mono', 'Noto Sans TC', monospace;
+  --font-body: 'Noto Sans TC', sans-serif;
+  --radius-card: 10px;
+  --radius-btn: 8px;
+  --shadow-card: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --border-width: 1.5px;
+}
+
+[data-theme="statcast"] {
+  --bg-main: #070d1d;
+  --bg-panel: #0e1934;
+  --bg-panel-alt: #162447;
+  --bg-card: #101c3a;
+  --bg-card-dark: #0a1226;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-card: #f1f5f9;
+  --border-main: #253b6e;
+  --border-accent: #00f5d4;
+  --accent-primary: #00f5d4;
+  --accent-secondary: #38bdf8;
+  --accent-offense: #ff2a5f;
+  --accent-defense: #00d2ff;
+  --accent-danger: #ff2a5f;
+  --field-grass: #0e2a47;
+  --field-grass-light: #13375c;
+  --field-dirt: #3b4b6b;
+  --font-display: 'JetBrains Mono', 'Noto Sans TC', sans-serif;
+  --font-body: 'Noto Sans TC', sans-serif;
+  --radius-card: 12px;
+  --radius-btn: 10px;
+  --shadow-card: 0 8px 24px rgba(0, 245, 212, 0.12);
+  --border-width: 1px;
+}
+
+[data-theme="pixel"] {
+  --bg-main: #1d4d23;
+  --bg-panel: #14284b;
+  --bg-panel-alt: #1e3a6d;
+  --bg-card: #fff9db;
+  --bg-card-dark: #0f1c33;
+  --text-main: #ffffff;
+  --text-muted: #cbd5e1;
+  --text-card: #111827;
+  --border-main: #000000;
+  --border-accent: #facc15;
+  --accent-primary: #facc15;
+  --accent-secondary: #4ade80;
+  --accent-offense: #f97316;
+  --accent-defense: #3b82f6;
+  --accent-danger: #ef4444;
+  --field-grass: #2d8a39;
+  --field-grass-light: #37a345;
+  --field-dirt: #c27834;
+  --font-display: 'Press Start 2P', 'JetBrains Mono', monospace;
+  --font-body: 'Noto Sans TC', monospace;
+  --radius-card: 0px;
+  --radius-btn: 0px;
+  --shadow-card: 4px 4px 0px #000000;
+  --border-width: 3px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  user-select: none;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Custom Theme Helper Classes */
+.sd-panel {
+  background-color: var(--bg-panel);
+  border: var(--border-width) solid var(--border-main);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.sd-panel-alt {
+  background-color: var(--bg-panel-alt);
+  border: var(--border-width) solid var(--border-main);
+  border-radius: var(--radius-card);
+}
+
+.sd-btn {
+  border-radius: var(--radius-btn);
+  border: var(--border-width) solid var(--border-main);
+  font-weight: 700;
+  transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+  cursor: pointer;
+}
+
+.sd-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.sd-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sd-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sd-font-display {
+  font-family: var(--font-display);
+}
+
+/* Balatro-style Model Trigger Pop */
+@keyframes modelPop {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.16) rotate(-2deg); box-shadow: 0 0 22px var(--accent-primary); }
+  70% { transform: scale(1.06) rotate(1deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.animate-model-pop {
+  animation: modelPop 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Card Flip Animation on Half-Inning Switch */
+@keyframes cardFlip {
+  0% { transform: perspective(700px) rotateY(90deg) scale(0.92); opacity: 0.4; }
+  100% { transform: perspective(700px) rotateY(0deg) scale(1); opacity: 1; }
+}
+
+.animate-card-flip {
+  animation: cardFlip 0.35s ease-out;
+}
+
+/* Floating Result Banner */
+@keyframes resultPop {
+  0% { transform: scale(0.6) translateY(14px); opacity: 0; }
+  25% { transform: scale(1.1) translateY(-4px); opacity: 1; }
+  80% { transform: scale(1) translateY(0); opacity: 1; }
+  100% { transform: scale(0.96) translateY(-8px); opacity: 0.95; }
+}
+
+.animate-result-pop {
+  animation: resultPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle scanline overlay for retro & statcast */
+[data-theme="retro"] .sd-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.08) 0px,
+    rgba(0, 0, 0, 0.08) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+[data-theme="pixel"] .sd-panel,
+[data-theme="pixel"] .sd-btn {
+  box-shadow: 4px 4px 0px #000000;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-main);
+  border-radius: 3px;
+}

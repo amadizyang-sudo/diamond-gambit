@@ -1,0 +1,184 @@
+import React, { useState } from 'react';
+import { RunState } from '../types/game';
+import { TACTIC_MAP, getCardCost } from '../data/tactics';
+import { X, GripVertical } from 'lucide-react';
+
+interface RosterModalProps {
+  run: RunState;
+  canReorder: boolean;
+  onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onClose: () => void;
+}
+
+const POS_STYLE: Record<string, string> = {
+  C: 'bg-purple-500/25 text-purple-200 border-purple-400/50',
+  IF: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
+  OF: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
+  DH: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
+};
+
+export const RosterModal: React.FC<RosterModalProps> = ({
+  run,
+  canReorder,
+  onReorderBatter,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<'lineup' | 'pitchers' | 'deck'>('lineup');
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="sd-panel max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/15 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <h3 className="font-black text-base text-[var(--accent-primary)]">球團陣容與牌庫檢視</h3>
+            <div className="flex items-center gap-1 ml-2">
+              {(['lineup', 'pitchers', 'deck'] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTab(t)}
+                  className={`sd-btn px-2.5 py-1 text-xs ${
+                    tab === t
+                      ? 'bg-[var(--accent-primary)] text-slate-950'
+                      : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
+                  }`}
+                >
+                  {t === 'lineup' ? '9 人打序' : t === 'pitchers' ? '投手牛棚' : `戰術牌庫 (${run.deck.length})`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button onClick={onClose} className="sd-btn p-1.5 bg-[var(--bg-panel-alt)]">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 overflow-y-auto flex-1 space-y-2">
+          {tab === 'lineup' && (
+            <>
+              <div className="text-xs text-[var(--text-muted)] mb-2">
+                編制：1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)。
+                {canReorder ? '直接按住列位上下拖曳即可調整 1～9 棒順序。' : '比賽進行中僅供檢視（賽後可重新拖曳排棒次）。'}
+              </div>
+              {run.lineup.map((b, idx) => {
+                const role = b.slotRole ?? b.position;
+                const isDragging = dragIndex === idx;
+                const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
+                return (
+                  <div
+                    key={`${b.id}_${idx}`}
+                    draggable={canReorder}
+                    onDragStart={(e) => {
+                      if (!canReorder) return;
+                      setDragIndex(idx);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(idx));
+                    }}
+                    onDragOver={(e) => {
+                      if (!canReorder) return;
+                      e.preventDefault();
+                      if (overIndex !== idx) setOverIndex(idx);
+                    }}
+                    onDragLeave={() => {
+                      if (overIndex === idx) setOverIndex(null);
+                    }}
+                    onDrop={(e) => {
+                      if (!canReorder) return;
+                      e.preventDefault();
+                      const raw = e.dataTransfer.getData('text/plain');
+                      const from = dragIndex !== null ? dragIndex : Number(raw);
+                      if (!Number.isNaN(from) && from !== idx) {
+                        onReorderBatter(from, idx);
+                      }
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }}
+                    className={`p-2 rounded border flex items-center justify-between gap-2 text-xs transition-all ${
+                      canReorder ? 'cursor-grab active:cursor-grabbing' : ''
+                    } ${
+                      isDragging
+                        ? 'opacity-45 border-dashed border-amber-400 bg-amber-500/10'
+                        : isDropTarget
+                        ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/50'
+                        : 'bg-black/30 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {canReorder && <GripVertical className="w-4 h-4 text-[var(--text-muted)] shrink-0" />}
+                      <span className="font-mono font-black text-amber-300 w-5 text-center">
+                        #{idx + 1}
+                      </span>
+                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_STYLE[role]}`}>
+                        {role === 'DH' ? `DH(${b.position})` : role}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-white">
+                          {b.name} ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左打' : '右打'}) • {b.cost}G
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">{b.passiveDesc}</div>
+                      </div>
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-300 shrink-0">
+                      C{b.con} E{b.eye} P{b.pwr} S{b.spd}
+                    </span>
+                  </div>
+                );
+              })}
+            </>
+          )}
+
+          {tab === 'pitchers' &&
+            run.pitchers.map((p) => (
+              <div
+                key={p.id}
+                className="p-3 rounded bg-black/30 border border-white/10 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between font-bold text-white">
+                  <span>
+                    [{p.role}] {p.name} ({p.throws === 'L' ? '左投' : '右投'})
+                  </span>
+                  <span className="font-mono text-amber-300">{p.cost}G</span>
+                </div>
+                <div className="font-mono text-slate-300">
+                  STF {p.stf} / CTL {p.ctl} / STA {p.sta} / 速球傾向 {p.fastballRate}%
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">{p.passiveDesc}</div>
+              </div>
+            ))}
+
+          {tab === 'deck' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {run.deck.map((c) => {
+                const def = TACTIC_MAP[c.defId];
+                const cost = getCardCost(c);
+                return (
+                  <div
+                    key={c.uid}
+                    className="p-2.5 rounded bg-black/30 border border-white/15 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span className="text-amber-300">
+                        {def.offName} / {def.defName}
+                        {c.upgraded && ' +'}
+                      </span>
+                      <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
+                        {def.id === 'T16' ? 'X' : cost}費
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-orange-200">攻：{def.offDesc}</div>
+                    <div className="text-[11px] text-sky-200">守：{def.defDesc}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
