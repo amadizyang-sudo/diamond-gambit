@@ -30,7 +30,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
-  const firstEnemy = getEnemyForStage(run.stage);
+  const firstEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
   const myCost = getTeamTotalCost(run.lineup, run.pitchers);
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, idx: number) => {

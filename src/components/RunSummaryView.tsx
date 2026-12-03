@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { RunState } from '../types/game';
-import { getEnemyForStage } from '../data/enemies';
+import { DIFFICULTY_CONFIGS, getEnemyForStage } from '../data/enemies';
 import {
   Trophy,
   RotateCcw,
@@ -45,10 +45,11 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
   const [copied, setCopied] = useState(false);
 
   const isVictory = run.screen === 'victory';
-  const lastStageInfo = getEnemyForStage(run.stage);
+  const diffCfg = DIFFICULTY_CONFIGS[run.difficulty ?? 'pro'] ?? DIFFICULTY_CONFIGS.pro;
+  const lastStageInfo = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
   const finalStageLabel = isVictory
-    ? '世界大賽總冠軍'
-    : lastStageInfo.stageLabel;
+    ? `世界大賽總冠軍（${diffCfg.label}）`
+    : `${lastStageInfo.stageLabel}（${diffCfg.label}）`;
 
   const batterList = Object.values(run.seasonBatterStats ?? {}).sort(
     (a, b) =>
@@ -192,7 +193,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
                     title={m.desc}
                   >
                     {m.name}
-                    {m.id === 'M17' && (m.stacks ?? 0) > 0 ? ` (+${((m.stacks ?? 0) * 0.25).toFixed(2)}x)` : ''}
+                    {m.id === 'M17' && (m.stacks ?? 0) > 0 ? ` (+${Math.min(1.05, (m.stacks ?? 0) * 0.15).toFixed(2)}x)` : ''}
                   </span>
                 ))
               )}

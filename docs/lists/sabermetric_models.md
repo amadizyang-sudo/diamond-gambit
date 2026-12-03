@@ -23,8 +23,8 @@
 | :---: | :--- | :--- | :---: | :---: | :---: | :--- |
 | M01 | 上壘至上主義 | OBP First | `mult` | common | 5G | 本場每獲得 1 次四壞保送，全隊進攻倍率累計 +0.35x |
 | M02 | 飛球革命理論 | Launch Angle | `rule` | uncommon | 7G | 全隊打者 PWR +25，擊出 1B 時有 40% 自動升級為 2B（K 權重 +5） |
-| M03 | 極致省錢總管 | Payroll Hack | `economy` | common | 5G | 庫存每保留 5G，攻守倍率額外 +0.15x（最高 +1.5x） |
-| M04 | 低價怪才紅利 | Undervalued Gems | `economy` | uncommon | 6G | 身價 ≤ 4G 的低價球員上場時，攻守基礎威力直接 ×1.65 |
+| M03 | 極致省錢總管 | Payroll Hack | `economy` | common | 5G | 庫存每保留 5G，攻守倍率額外 +0.10x（最高 +0.8x） |
+| M04 | 低價怪才紅利 | Undervalued Gems | `economy` | uncommon | 6G | 身價 ≤ 4G 的低價球員上場時，攻守基礎威力 ×1.35 |
 | M05 | 左右病調度 | Platoon Split | `mult` | common | 5G | 打者與投手慣用手相反（或左右開弓）時，進攻威力 +35 且 ×1.2 |
 | M06 | 得點圈殺手 | RISP Clutch | `mult` | uncommon | 7G | 二壘或三壘有人時，進攻倍率 ×1.75；守備局壓制倍率 ×1.5 |
 | M07 | 三振或全壘打 | Three True Outcomes | `rule` | rare | 8G | 場內出局 (OUT) 權重歸零並平分至 K 與 HR；每次 HR 額外 +3G |
@@ -37,7 +37,7 @@
 | M14 | 盲砲極限連乘 | Exit Velocity Max | `mult` | rare | 9G | 本半局每累積 1 個出局數，進攻倍率額外 +0.5x（2 出局 +1.0x） |
 | M15 | 球探暗號室 | Video Room | `rule` | rare | 8G | 球路猜拳猜中倍率升至 ×2.1，猜錯懲罰減輕為 ×0.9 |
 | M16 | 鐵人先發 | Workhorse Ace | `pitching` | uncommon | 6G | 先發投手體力消耗減半，且體力高於 60% 時壓制力 +35 |
-| M17 | 魔球複利引擎 | WAR Compounder | `economy` | legendary | 10G | 每場以低身價贏球永久疊加 +0.25x 攻守倍率（跨場保留！） |
+| M17 | 魔球複利引擎 | WAR Compounder | `economy` | legendary | 10G | 每場以低身價贏球永久疊加 +0.15x 攻守倍率（最高 +1.05x，跨場保留） |
 | M18 | 再見逆轉劇本 | Walk-off Script | `mult` | legendary | 10G | 落後或平手進入最後一局時攻守倍率 ×2.5，前 2 張戰術牌回 1 能量 |
 | M19 | 高飛推進理論 | Sac Fly Analytics | `rule` | common | 5G | 三壘有人時 SF 權重 +25；成功 SF 回復 1 能量、抽 1 牌且下棒 +30 威力 |
 | M20 | 強迫取分魔學 | Squeeze Mastery | `rule` | uncommon | 6G | 戰術短打突襲內安權重 +20；成功推進或強迫取分 +2G 且下棒 ×1.35 |

@@ -5,6 +5,8 @@ import {
   Batter,
   ClashCalculation,
   DefenseApproach,
+  DifficultyId,
+  EnemyActiveTactic,
   EnemyTeam,
   InningLength,
   MatchState,
@@ -22,6 +24,7 @@ import {
 import { TACTIC_CARDS, TACTIC_MAP, getCardCost } from '../data/tactics';
 import { SABERMETRIC_MODELS } from '../data/models';
 import { ADVANCED_BATTERS, ADVANCED_PITCHERS, BASIC_BATTERS, BASIC_PITCHERS } from '../data/players';
+import { DIFFICULTY_CONFIGS, ENEMY_MODELS } from '../data/enemies';
 import { createSeededRng } from '../utils/rng';
 
 export function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
@@ -118,6 +121,80 @@ function hasBasesLoaded(bases: BaseRunners): boolean {
   return Boolean(bases.first && bases.second && bases.third);
 }
 
+/**
+ * 敵方總教練關鍵戰術抽取（根據難度、階段與場上局勢發動，破解純掛機自動模擬）
+ */
+function rollEnemyTactic(
+  difficulty: DifficultyId,
+  stage: number,
+  isPlayerOffense: boolean,
+  bases: BaseRunners,
+  inning: number,
+  maxInnings: number,
+  enemyBatterIndex: number,
+  rand: () => number
+): EnemyActiveTactic | null {
+  const diff = DIFFICULTY_CONFIGS[difficulty] ?? DIFFICULTY_CONFIGS.pro;
+  if (stage === 1 && difficulty === 'rookie') return null;
+
+  const risp = hasRISP(bases);
+  const lastInning = inning >= maxInnings;
+  const enemyOrder = (enemyBatterIndex % 9) + 1;
+  const isHeart = enemyOrder >= 3 && enemyOrder <= 5;
+
+  const isLeverage = risp || lastInning || (!isPlayerOffense && isHeart);
+  const baseChance = isLeverage ? diff.tacticChance : stage >= 7 ? diff.tacticChance * 0.35 : 0;
+  const finalChance = stage === 1 ? baseChance * 0.25 : baseChance;
+
+  if (rand() >= finalChance) return null;
+
+  if (!isPlayerOffense) {
+    // 敵方進攻戰術（考驗我方守備出牌／換投）
+    if (rand() < 0.55) {
+      return {
+        id: 'ET_POWER',
+        name: '全力強振',
+        desc: `敵方下達強振暗號！本打席敵方進攻倍率 ×${diff.tacticOffMult} 且全壘打威脅大增`,
+        isOffense: true,
+        powerAdd: 0,
+        mult: diff.tacticOffMult,
+        hrWeightMult: 1.45,
+      };
+    }
+    const mult = Number(Math.max(1.15, diff.tacticOffMult * 0.85).toFixed(2));
+    return {
+      id: 'ET_HIT_RUN',
+      name: '積極強攻',
+      desc: `敵方下達強攻戰術！本打席敵方基礎威力 +24 且進攻倍率 ×${mult}`,
+      isOffense: true,
+      powerAdd: 24,
+      mult,
+    };
+  } else {
+    // 敵方投球戰術（考驗我方打牌或猜球破解）
+    if (rand() < 0.55) {
+      return {
+        id: 'ET_LOCK',
+        name: '決勝配球',
+        desc: `敵方啟動王牌配球！本打席敵方壓制倍率 ×${diff.tacticDefMult}`,
+        isOffense: false,
+        powerAdd: 0,
+        mult: diff.tacticDefMult,
+      };
+    }
+    const mult = Number(Math.max(1.15, diff.tacticDefMult * 0.85).toFixed(2));
+    return {
+      id: 'ET_K_TRAP',
+      name: '三振封鎖令',
+      desc: `敵方全力拚三振！本打席敵方壓制 +22、×${mult} 且三振權重 +14`,
+      isOffense: false,
+      powerAdd: 22,
+      mult,
+      kWeightAdd: 14,
+    };
+  }
+}
+
 export function initMatch(
   run: RunState,
   enemyTeam: EnemyTeam,
@@ -188,6 +265,7 @@ export function initMatch(
     enemyActualPitch: rollPitchType(activeEnemyPitcher.fastballRate, rand),
     enemyBatterWeakness: rand() < 0.5 ? 'fastball' : 'breaking',
     pitchRevealed: firstBatter?.passiveId === 'always_reveal_pitch',
+    enemyActiveTactic: null,
     abMods: createEmptyAbMods(),
     autoSimMode: 'off',
     autoPauseReason: null,
@@ -609,7 +687,7 @@ export function calculateClash(
           }
           break;
         case 'M03': {
-          const bonus = Math.min(1.5, Math.floor(run.gold / 5) * 0.15);
+          const bonus = Math.min(0.8, Math.floor(run.gold / 5) * 0.1);
           if (bonus > 0) {
             if (isOff) offMult += bonus;
             else defMult += bonus;
@@ -620,9 +698,9 @@ export function calculateClash(
         case 'M04': {
           const activePlayerCost = isOff ? batter.cost : rawPitcher.cost;
           if (activePlayerCost <= 4) {
-            if (isOff) offMult *= 1.65;
-            else defMult *= 1.65;
-            triggers.push({ sourceId: model.id, sourceName: model.name, type: 'mult', label: '低價怪才 ×1.65' });
+            if (isOff) offMult *= 1.35;
+            else defMult *= 1.35;
+            triggers.push({ sourceId: model.id, sourceName: model.name, type: 'mult', label: '低價怪才 ×1.35' });
           }
           break;
         }
@@ -696,7 +774,7 @@ export function calculateClash(
         case 'M17': {
           const stacks = model.stacks ?? 0;
           if (stacks > 0) {
-            const addM = stacks * 0.25;
+            const addM = Math.min(1.05, stacks * 0.15);
             if (isOff) offMult += addM;
             else defMult += addM;
             triggers.push({ sourceId: model.id, sourceName: model.name, type: 'mult', label: `WAR 複利 +${addM.toFixed(2)}x` });
@@ -723,6 +801,88 @@ export function calculateClash(
           }
           break;
       }
+    }
+  }
+
+  // === 2.5 敵方球團倍率曲線、敵方數據模型與敵方總教練關鍵戰術 ===
+  const enemyBaseMult = match.enemyTeam.baseMult ?? 1.0;
+  if (enemyBaseMult !== 1.0) {
+    if (isOff) defMult *= enemyBaseMult;
+    else offMult *= enemyBaseMult;
+  }
+
+  let enemyHrMult = 1;
+  const enemyModelIds = match.enemyTeam.enemyModels ?? [];
+  for (const emId of enemyModelIds) {
+    const em = ENEMY_MODELS[emId];
+    if (!em) continue;
+    switch (emId) {
+      case 'EM_RISP':
+        if (risp) {
+          if (isOff) defMult *= 1.25;
+          else offMult *= 1.25;
+          triggers.push({ sourceId: emId, sourceName: `敵・${em.name}`, type: 'mult', label: '×1.25' });
+        }
+        break;
+      case 'EM_SCOUT':
+        // 當我方選擇全面應對／穩健配球（或未主動猜球）時敵方情蒐生效
+        if (!previewApproach || previewApproach === 'balanced') {
+          if (isOff) defMult *= 1.22;
+          else offMult *= 1.22;
+          triggers.push({ sourceId: emId, sourceName: `敵・${em.name}`, type: 'mult', label: '反制穩打 ×1.22' });
+        }
+        break;
+      case 'EM_MONEY':
+        if (isOff) defAdd += 18;
+        else offAdd += 18;
+        break;
+      case 'EM_CLUTCH_BP':
+        if (match.inning >= match.maxInnings) {
+          if (isOff) defMult *= 1.3;
+          else offMult *= 1.3;
+          triggers.push({ sourceId: emId, sourceName: `敵・${em.name}`, type: 'mult', label: '決勝局 ×1.3' });
+        }
+        break;
+      case 'EM_HEART': {
+        const eOrder = (match.enemyBatterIndex % 9) + 1;
+        if (!isOff && eOrder >= 3 && eOrder <= 5) {
+          offMult *= 1.35;
+          triggers.push({ sourceId: emId, sourceName: `敵・${em.name}`, type: 'mult', label: '中心棒次 ×1.35' });
+        }
+        break;
+      }
+      case 'EM_LOCKDOWN':
+        if (isOff && mods.playedCardIds.length === 0) {
+          defAdd += 20;
+          triggers.push({ sourceId: emId, sourceName: `敵・${em.name}`, type: 'add', label: '未出牌壓制 +20' });
+        }
+        break;
+    }
+  }
+
+  // 敵方總教練關鍵戰術
+  const eTactic = match.enemyActiveTactic;
+  if (eTactic) {
+    if (!isOff && eTactic.isOffense) {
+      offAdd += eTactic.powerAdd;
+      offMult *= eTactic.mult;
+      if (eTactic.hrWeightMult) enemyHrMult *= eTactic.hrWeightMult;
+      triggers.push({
+        sourceId: eTactic.id,
+        sourceName: `⚠️ 敵戰術：${eTactic.name}`,
+        type: 'mult',
+        label: `×${eTactic.mult}`,
+      });
+    } else if (isOff && !eTactic.isOffense) {
+      defAdd += eTactic.powerAdd;
+      defMult *= eTactic.mult;
+      if (eTactic.kWeightAdd) kWeightAdd += eTactic.kWeightAdd;
+      triggers.push({
+        sourceId: eTactic.id,
+        sourceName: `⚠️ 敵戰術：${eTactic.name}`,
+        type: 'mult',
+        label: `×${eTactic.mult}`,
+      });
     }
   }
 
@@ -805,6 +965,9 @@ export function calculateClash(
     if (!isOff && match.enemyTeam.quirkId === 'slugger_guild') {
       const enemyOrder = (match.enemyBatterIndex % 9) + 1;
       if (enemyOrder >= 3 && enemyOrder <= 5) wHR *= 1.85;
+    }
+    if (!isOff && enemyHrMult > 1) {
+      wHR *= enemyHrMult;
     }
     if (noStrikeout) {
       wBB += wK * 0.45;
@@ -1276,6 +1439,9 @@ function advanceBases(
  */
 function checkClutchPause(match: MatchState): string | null {
   if (match.finished) return null;
+  if (match.enemyActiveTactic) {
+    return `敵方總教練發動關鍵戰術【${match.enemyActiveTactic.name}】！建議親自反制`;
+  }
   if (hasRISP(match.bases)) return '得點圈有人！交回指揮權';
   if (match.isPlayerOffense) {
     const orderNum = (match.playerBatterIndex % 9) + 1;
@@ -1829,6 +1995,19 @@ export function resolveAtBat(
     : match.enemyTeam.batters[nextEnemyBatterIdx];
   const nextEnemyPitcher = enemyPitchers[activeEnemyPIdx];
 
+  const nextEnemyTactic = finished
+    ? null
+    : rollEnemyTactic(
+        run.difficulty ?? 'pro',
+        run.stage,
+        nextIsOff,
+        newBases,
+        nextInning,
+        match.maxInnings,
+        nextEnemyBatterIdx,
+        rng.next
+      );
+
   const updatedMatch: MatchState = {
     ...match,
     inning: nextInning,
@@ -1864,6 +2043,7 @@ export function resolveAtBat(
     enemyActualPitch: rollPitchType(nextEnemyPitcher.fastballRate, rng.next),
     enemyBatterWeakness: rng.next() < 0.5 ? 'fastball' : 'breaking',
     pitchRevealed: nextIsOff && nextBatter.passiveId === 'always_reveal_pitch',
+    enemyActiveTactic: nextEnemyTactic,
     abMods: createEmptyAbMods(),
     autoSimMode: nextAutoSimMode,
     autoPauseReason: nextAutoPause,
@@ -2099,8 +2279,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
     };
   }
 
-  // 計算賽後資金收入
-  const base = won ? 8 : 4;
+  // 計算賽後資金收入（依難度調整基礎獎金）
+  const diffCfg = DIFFICULTY_CONFIGS[run.difficulty ?? 'pro'] ?? DIFFICULTY_CONFIGS.pro;
+  const base = won ? diffCfg.winBaseGold : diffCfg.lossBaseGold;
   const runDiff = won ? Math.min(4, Math.max(0, match.playerScore - match.enemyScore)) : 0;
   const warBonus = underBudget ? 3 : 0;
   const interest = Math.min(5, Math.floor(run.gold / 5));

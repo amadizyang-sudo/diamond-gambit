@@ -3,6 +3,7 @@ import {
   AutoSimMode,
   Batter,
   DefenseApproach,
+  DifficultyId,
   InningLength,
   OffenseApproach,
   Pitcher,
@@ -69,6 +70,7 @@ function createInitialTitleState(): RunState {
     screen: 'title',
     theme: 'retro',
     inningLength: 3,
+    difficulty: 'pro',
     soundEnabled: true,
     seed,
     rngStep: rng.getStep(),
@@ -106,6 +108,7 @@ function loadSavedRun(): RunState | null {
         : null;
       return {
         ...parsed,
+        difficulty: parsed.difficulty ?? 'pro',
         seed: parsed.seed || generateRandomSeed(6),
         rngStep: parsed.rngStep ?? 0,
         match: migratedMatch,
@@ -179,6 +182,7 @@ export function App() {
       ...createInitialTitleState(),
       theme: prev.theme,
       inningLength: prev.inningLength,
+      difficulty: prev.difficulty,
       soundEnabled: prev.soundEnabled,
       seed: chosenSeed,
       rngStep: rng.getStep(),
@@ -308,7 +312,7 @@ export function App() {
   const handleStartMatch = () => {
     soundEngine.playBatCrack('normal');
     setRun((prev) => {
-      const enemy = getEnemyForStage(prev.stage);
+      const enemy = getEnemyForStage(prev.stage, prev.difficulty ?? 'pro');
       const rng = createSeededRng(prev.seed, prev.rngStep);
       const match = initMatch(prev, enemy, rng.next);
       return {
@@ -548,11 +552,13 @@ export function App() {
       <TitleScreen
         theme={run.theme}
         inningLength={run.inningLength}
+        difficulty={run.difficulty}
         seedInput={seedInput}
         hasSavedRun={savedMeta.exists}
         savedSeed={savedMeta.seed}
         onChangeTheme={(theme: ThemeId) => setRun((p) => ({ ...p, theme }))}
         onChangeInningLength={(inningLength: InningLength) => setRun((p) => ({ ...p, inningLength }))}
+        onChangeDifficulty={(difficulty: DifficultyId) => setRun((p) => ({ ...p, difficulty }))}
         onChangeSeedInput={setSeedInput}
         onStartNewRun={handleStartNewRun}
         onContinueRun={handleContinueRun}
@@ -623,6 +629,7 @@ export function App() {
               ...createInitialTitleState(),
               theme: prev.theme,
               inningLength: prev.inningLength,
+              difficulty: prev.difficulty,
             }));
           }}
         />

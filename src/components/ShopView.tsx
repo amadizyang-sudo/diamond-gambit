@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Batter, Pitcher, RunState, SabermetricModel, TacticCardDef } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
-import { getEnemyForStage } from '../data/enemies';
+import { ENEMY_MODELS, getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
 import {
@@ -64,7 +64,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
-  const nextEnemy = getEnemyForStage(run.stage);
+  const nextEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
   const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers);
   const reward = shop.lastRewardBreakdown;
 
@@ -437,17 +437,40 @@ export const ShopView: React.FC<ShopViewProps> = ({
           )}
 
           {/* Next Enemy Scout Card (always handy below tabs) */}
-          <div className="sd-panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="space-y-0.5">
+          <div className="sd-panel p-3 flex flex-col gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-black text-rose-300 flex items-center gap-1.5">
                 <ShieldAlert className="w-4 h-4" />
                 下戰情蒐：{nextEnemy.stageLabel} • {nextEnemy.name}
               </div>
-              <p className="text-[var(--text-muted)]">
-                <strong className="text-amber-300">{nextEnemy.quirkTitle}：</strong>
-                {nextEnemy.quirkDesc}
-              </p>
+              {nextEnemy.baseMult > 1 && (
+                <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 font-mono text-[11px] font-black">
+                  敵方強度倍率 ×{nextEnemy.baseMult}
+                </span>
+              )}
             </div>
+            <p className="text-[var(--text-muted)]">
+              <strong className="text-amber-300">{nextEnemy.quirkTitle}：</strong>
+              {nextEnemy.quirkDesc}
+            </p>
+            {(nextEnemy.enemyModels?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+                <span className="text-[11px] text-rose-300 font-bold">敵方裝備模型：</span>
+                {nextEnemy.enemyModels.map((emId) => {
+                  const em = ENEMY_MODELS[emId];
+                  if (!em) return null;
+                  return (
+                    <span
+                      key={emId}
+                      title={em.desc}
+                      className="px-2 py-0.5 rounded bg-rose-950/60 border border-rose-400/40 text-rose-200 text-[11px] font-bold cursor-help"
+                    >
+                      {em.name}：{em.desc}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 

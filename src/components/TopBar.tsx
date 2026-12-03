@@ -13,6 +13,7 @@ import {
   Cpu,
 } from 'lucide-react';
 import { RunState, ThemeId } from '../types/game';
+import { DIFFICULTY_CONFIGS } from '../data/enemies';
 
 interface TopBarProps {
   run: RunState;
@@ -78,6 +79,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span className="font-bold text-xs sm:text-sm tracking-wide">{stageText}</span>
             <span className="text-xs px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">
               {run.wins}勝-{run.losses}敗
+            </span>
+            <span
+              className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                run.difficulty === 'hof'
+                  ? 'bg-rose-500/30 text-rose-200 border border-rose-400/50'
+                  : run.difficulty === 'rookie'
+                  ? 'bg-sky-500/20 text-sky-200'
+                  : 'bg-amber-500/20 text-amber-200'
+              }`}
+            >
+              {(DIFFICULTY_CONFIGS[run.difficulty ?? 'pro'] ?? DIFFICULTY_CONFIGS.pro).shortLabel}
             </span>
             {run.stage <= 6 && (
               <span className="text-[10px] text-[var(--text-muted)] hidden sm:inline">
@@ -176,7 +188,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
                 <div className="text-[9px] opacity-80 truncate text-center leading-tight">
                   {model.id === 'M17' && (model.stacks ?? 0) > 0
-                    ? `累計 +${((model.stacks ?? 0) * 0.25).toFixed(2)}x`
+                    ? `累計 +${Math.min(1.05, (model.stacks ?? 0) * 0.15).toFixed(2)}x`
                     : model.enName}
                 </div>
 

@@ -26,7 +26,7 @@ export const SABERMETRIC_MODELS: SabermetricModel[] = [
     category: 'economy',
     rarity: 'common',
     price: 5,
-    desc: '庫存每保留 5G，攻守倍率額外 +0.15x（最高 +1.5x）',
+    desc: '庫存每保留 5G，攻守倍率額外 +0.10x（最高 +0.8x）',
   },
   {
     id: 'M04',
@@ -35,7 +35,7 @@ export const SABERMETRIC_MODELS: SabermetricModel[] = [
     category: 'economy',
     rarity: 'uncommon',
     price: 6,
-    desc: '身價 ≤ 4G 的低價球員上場時，攻守基礎威力直接 ×1.65',
+    desc: '身價 ≤ 4G 的低價球員上場時，攻守基礎威力 ×1.35',
   },
   {
     id: 'M05',
@@ -152,7 +152,7 @@ export const SABERMETRIC_MODELS: SabermetricModel[] = [
     category: 'economy',
     rarity: 'legendary',
     price: 10,
-    desc: '每場以低身價贏球永久疊加 +0.25x 攻守倍率（跨場保留！）',
+    desc: '每場以低身價贏球永久疊加 +0.15x 攻守倍率（最高 +1.05x，跨場保留）',
     stacks: 0,
   },
   {

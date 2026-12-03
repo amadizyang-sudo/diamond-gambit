@@ -7,6 +7,7 @@ import {
   TacticCardInstance,
 } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
+import { ENEMY_MODELS } from '../data/enemies';
 import { calculateClash, getTeamTotalCost } from '../engine/gameEngine';
 import { FieldDiamond } from './FieldDiamond';
 import { ProbabilityBar } from './ProbabilityBar';
@@ -271,14 +272,39 @@ export const MatchView: React.FC<MatchViewProps> = ({
               </div>
             </div>
 
-            <div className="px-2 py-1.5 rounded bg-black/30 border border-white/10 text-[11px]">
-              <div className="font-bold text-rose-300 flex items-center gap-1">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                {match.enemyTeam.quirkTitle}
+            <div className="px-2 py-1.5 rounded bg-black/30 border border-white/10 text-[11px] space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <div className="font-bold text-rose-300 flex items-center gap-1">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  {match.enemyTeam.quirkTitle}
+                </div>
+                {match.enemyTeam.baseMult > 1 && (
+                  <span className="px-1.5 py-0.2 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200 font-mono text-[10px] font-black">
+                    敵方強度 ×{match.enemyTeam.baseMult}
+                  </span>
+                )}
               </div>
-              <p className="text-[var(--text-muted)] leading-snug mt-0.5">
+              <p className="text-[var(--text-muted)] leading-snug">
                 {match.enemyTeam.quirkDesc}
               </p>
+              {(match.enemyTeam.enemyModels?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-white/10">
+                  <span className="text-[10px] text-rose-300/90 font-bold">敵方模型：</span>
+                  {match.enemyTeam.enemyModels.map((emId) => {
+                    const em = ENEMY_MODELS[emId];
+                    if (!em) return null;
+                    return (
+                      <span
+                        key={emId}
+                        title={em.desc}
+                        className="px-1.5 py-0.5 rounded bg-rose-950/70 border border-rose-400/40 text-rose-200 text-[10px] font-bold cursor-help"
+                      >
+                        {em.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -366,6 +392,21 @@ export const MatchView: React.FC<MatchViewProps> = ({
               </div>
             )}
           </div>
+
+          {/* Active Enemy Manager Tactic Alert */}
+          {match.enemyActiveTactic && (
+            <div className="px-2.5 py-1.5 rounded bg-rose-600/25 border border-rose-400 text-rose-100 text-[11px] flex items-start gap-1.5 shadow">
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5 animate-pulse" />
+              <div>
+                <div className="font-black text-amber-200">
+                  敵方總教練戰術：【{match.enemyActiveTactic.name}】
+                </div>
+                <div className="text-[10px] leading-snug opacity-95">
+                  {match.enemyActiveTactic.desc}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Live Play-by-Play Feed */}
           <div className="flex-1 overflow-y-auto max-h-[118px] space-y-1 pr-1 text-[11px]">

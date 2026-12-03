@@ -1,5 +1,23 @@
 export type ThemeId = 'retro' | 'statcast' | 'pixel';
 export type InningLength = 3 | 5 | 9;
+export type DifficultyId = 'rookie' | 'pro' | 'hof';
+
+export interface EnemyModelDef {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+export interface EnemyActiveTactic {
+  id: string;
+  name: string;
+  desc: string;
+  isOffense: boolean; // true = enemy batting tactic, false = enemy pitching tactic
+  powerAdd: number;
+  mult: number;
+  kWeightAdd?: number;
+  hrWeightMult?: number;
+}
 
 export type Handedness = 'L' | 'R' | 'S'; // L=左, R=右, S=左右開弓
 export type FieldPosition = 'C' | 'IF' | 'OF';
@@ -95,7 +113,8 @@ export interface EnemyTeam {
   quirkId: string;
   batters: Batter[];
   pitchers: Pitcher[];
-  enemyModels?: string[]; // e.g., Stage 6 Analytics rival
+  baseMult: number; // Enemy team power multiplier scaling by stage
+  enemyModels: string[]; // Visible enemy sabermetric model IDs
 }
 
 export type AtBatOutcome =
@@ -344,6 +363,7 @@ export interface MatchState {
   enemyActualPitch: PitchType;
   enemyBatterWeakness: PitchType;
   pitchRevealed: boolean;
+  enemyActiveTactic: EnemyActiveTactic | null;
 
   abMods: ActiveAtBatModifiers;
   autoSimMode: AutoSimMode;
@@ -386,6 +406,7 @@ export interface RunState {
   screen: GameScreen;
   theme: ThemeId;
   inningLength: InningLength;
+  difficulty: DifficultyId;
   soundEnabled: boolean;
 
   seed: string;

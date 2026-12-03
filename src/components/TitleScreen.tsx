@@ -1,16 +1,19 @@
 import React from 'react';
-import { InningLength, ThemeId } from '../types/game';
-import { Play, RotateCcw, Palette, Clock, Sparkles, Dices, Hash } from 'lucide-react';
+import { DifficultyId, InningLength, ThemeId } from '../types/game';
+import { DIFFICULTY_CONFIGS } from '../data/enemies';
+import { Play, RotateCcw, Palette, Clock, Sparkles, Dices, Hash, Flame } from 'lucide-react';
 import { generateRandomSeed } from '../utils/rng';
 
 interface TitleScreenProps {
   theme: ThemeId;
   inningLength: InningLength;
+  difficulty: DifficultyId;
   seedInput: string;
   hasSavedRun: boolean;
   savedSeed?: string;
   onChangeTheme: (t: ThemeId) => void;
   onChangeInningLength: (len: InningLength) => void;
+  onChangeDifficulty: (d: DifficultyId) => void;
   onChangeSeedInput: (val: string) => void;
   onStartNewRun: () => void;
   onContinueRun: () => void;
@@ -28,21 +31,27 @@ const INNING_OPTIONS: { len: InningLength; label: string; tip: string }[] = [
   { len: 9, label: '9 局完整', tip: '完整大聯盟賽制' },
 ];
 
+const DIFF_ORDER: DifficultyId[] = ['rookie', 'pro', 'hof'];
+
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   theme,
   inningLength,
+  difficulty,
   seedInput,
   hasSavedRun,
   savedSeed,
   onChangeTheme,
   onChangeInningLength,
+  onChangeDifficulty,
   onChangeSeedInput,
   onStartNewRun,
   onContinueRun,
 }) => {
+  const activeDiff = DIFFICULTY_CONFIGS[difficulty] ?? DIFFICULTY_CONFIGS.pro;
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4 sd-scanlines">
-      <div className="sd-panel max-w-2xl w-full p-5 sm:p-7 flex flex-col gap-5">
+      <div className="sd-panel max-w-2xl w-full p-5 sm:p-7 flex flex-col gap-4">
         {/* Hero Title */}
         <div className="text-center space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-bold">
@@ -60,59 +69,94 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </p>
         </div>
 
-        {/* Compact Settings Row: Inning Length + Visual Theme */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded bg-black/25 border border-white/10">
-          {/* Inning Length (Compact) */}
+        {/* Compact Settings Panel: Difficulty + Inning Length + Visual Theme */}
+        <div className="p-3 rounded bg-black/25 border border-white/10 space-y-3">
+          {/* Difficulty Row */}
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1 text-[11px] font-bold text-[var(--accent-primary)]">
-              <Clock className="w-3.5 h-3.5" />
-              <span>比賽局數模式</span>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              <span className="font-bold text-[var(--accent-primary)] flex items-center gap-1">
+                <Flame className="w-3.5 h-3.5" />
+                賽季難度分級
+              </span>
+              <span className="text-[var(--text-muted)]">{activeDiff.desc}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {INNING_OPTIONS.map((opt) => {
-                const active = inningLength === opt.len;
+              {DIFF_ORDER.map((dId) => {
+                const cfg = DIFFICULTY_CONFIGS[dId];
+                const active = difficulty === dId;
                 return (
                   <button
-                    key={opt.len}
-                    onClick={() => onChangeInningLength(opt.len)}
-                    title={opt.tip}
+                    key={dId}
+                    onClick={() => onChangeDifficulty(dId)}
+                    title={cfg.desc}
                     className={`sd-btn flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap ${
                       active
-                        ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
+                        ? dId === 'hof'
+                          ? 'bg-rose-500 text-white font-black border-rose-300'
+                          : 'bg-[var(--accent-primary)] text-slate-950 font-black'
                         : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
                     }`}
                   >
-                    {opt.label}
+                    {cfg.label}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Visual Theme (Compact) */}
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1 text-[11px] font-bold text-[var(--accent-primary)]">
-              <Palette className="w-3.5 h-3.5" />
-              <span>視覺主題風格</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+            {/* Inning Length (Compact) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1 text-[11px] font-bold text-[var(--accent-primary)]">
+                <Clock className="w-3.5 h-3.5" />
+                <span>比賽局數模式</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {INNING_OPTIONS.map((opt) => {
+                  const active = inningLength === opt.len;
+                  return (
+                    <button
+                      key={opt.len}
+                      onClick={() => onChangeInningLength(opt.len)}
+                      title={opt.tip}
+                      className={`sd-btn flex-1 px-2 py-1.5 text-xs whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
+                          : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {THEMES.map((t) => {
-                const active = theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => onChangeTheme(t.id)}
-                    title={t.tip}
-                    className={`sd-btn flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap ${
-                      active
-                        ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
-                        : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
+
+            {/* Visual Theme (Compact) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1 text-[11px] font-bold text-[var(--accent-primary)]">
+                <Palette className="w-3.5 h-3.5" />
+                <span>視覺主題風格</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {THEMES.map((t) => {
+                  const active = theme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => onChangeTheme(t.id)}
+                      title={t.tip}
+                      className={`sd-btn flex-1 px-2 py-1.5 text-xs whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
+                          : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
