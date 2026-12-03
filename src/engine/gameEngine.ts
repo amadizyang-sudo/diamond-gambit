@@ -189,7 +189,7 @@ export function initMatch(
     enemyBatterWeakness: rand() < 0.5 ? 'fastball' : 'breaking',
     pitchRevealed: firstBatter?.passiveId === 'always_reveal_pitch',
     abMods: createEmptyAbMods(),
-    autoSim: false,
+    autoSimMode: 'off',
     autoPauseReason: null,
     lastResultBanner: null,
     logs: [
@@ -1723,14 +1723,14 @@ export function resolveAtBat(
   let nextIsOff = isOff;
   let finished = false;
   let playerWon = false;
-  let nextAutoSim = match.autoSim;
+  let nextAutoSimMode = match.autoSimMode;
   let nextAutoPause: string | null = null;
 
   // 若下半局（敵方進攻）於最後一局以上反超前，直接再見結束
   if (!isOff && match.inning >= match.maxInnings && enemyScore > playerScore) {
     finished = true;
     playerWon = false;
-    nextAutoSim = false;
+    nextAutoSimMode = 'off';
   } else if (newOuts >= 3) {
     // 半局結束！
     newOuts = 0;
@@ -1751,7 +1751,7 @@ export function resolveAtBat(
       if (match.inning >= match.maxInnings && playerScore !== enemyScore) {
         finished = true;
         playerWon = playerScore > enemyScore;
-        nextAutoSim = false;
+        nextAutoSimMode = 'off';
       } else {
         nextInning += 1;
         nextIsOff = true;
@@ -1829,7 +1829,7 @@ export function resolveAtBat(
     enemyBatterWeakness: rng.next() < 0.5 ? 'fastball' : 'breaking',
     pitchRevealed: nextIsOff && nextBatter.passiveId === 'always_reveal_pitch',
     abMods: createEmptyAbMods(),
-    autoSim: nextAutoSim,
+    autoSimMode: nextAutoSimMode,
     autoPauseReason: nextAutoPause,
     lastResultBanner: {
       title: outcomeNameMap[outcome],
@@ -1845,10 +1845,11 @@ export function resolveAtBat(
     matchGoldEarned: newMatchGold,
   };
 
-  if (updatedMatch.autoSim && !updatedMatch.finished) {
+  // 只有在「關鍵暫停模式 (clutch)」才於關鍵時刻彈窗中斷；「一律自動模擬 (full)」會持續跑完！
+  if (updatedMatch.autoSimMode === 'clutch' && !updatedMatch.finished) {
     const pauseReason = checkClutchPause(updatedMatch);
     if (pauseReason) {
-      updatedMatch.autoSim = false;
+      updatedMatch.autoSimMode = 'off';
       updatedMatch.autoPauseReason = pauseReason;
     }
   }
@@ -1966,6 +1967,57 @@ export function finishMatchAndProceed(run: RunState): RunState {
     m.id === 'M17' && won && underBudget ? { ...m, stacks: (m.stacks ?? 0) + 1 } : m
   );
 
+  // 累積賽季歷史紀錄與球員跨場累計數據
+  const matchRecord = {
+    stage: run.stage,
+    stageLabel: match.enemyTeam.stageLabel,
+    enemyName: match.enemyTeam.name,
+    playerScore: match.playerScore,
+    enemyScore: match.enemyScore,
+    won,
+    playerHits: match.stats?.playerTotals.hits ?? 0,
+    enemyHits: match.stats?.enemyTotals.hits ?? 0,
+    playerHr: match.stats?.playerTotals.hr ?? 0,
+  };
+  const nextMatchHistory = [...(run.matchHistory ?? []), matchRecord];
+
+  const nextSeasonBatters = { ...(run.seasonBatterStats ?? {}) };
+  (match.stats?.batterStats ?? []).forEach((bs) => {
+    const lineupBatter = run.lineup.find((b) => b.id === bs.batterId);
+    const prev = nextSeasonBatters[bs.batterId];
+    nextSeasonBatters[bs.batterId] = {
+      batterId: bs.batterId,
+      name: bs.name,
+      position: lineupBatter?.position ?? (bs.position === 'DH' ? 'IF' : bs.position),
+      games: (prev?.games ?? 0) + 1,
+      ab: (prev?.ab ?? 0) + bs.ab,
+      h: (prev?.h ?? 0) + bs.h,
+      hr: (prev?.hr ?? 0) + bs.hr,
+      rbi: (prev?.rbi ?? 0) + bs.rbi,
+      bb: (prev?.bb ?? 0) + bs.bb,
+      k: (prev?.k ?? 0) + bs.k,
+      sfSac: (prev?.sfSac ?? 0) + bs.sfSac,
+    };
+  });
+
+  const nextSeasonPitchers = { ...(run.seasonPitcherStats ?? {}) };
+  (match.stats?.pitcherStats ?? []).forEach((ps) => {
+    if (ps.bf <= 0) return;
+    const prev = nextSeasonPitchers[ps.pitcherId];
+    nextSeasonPitchers[ps.pitcherId] = {
+      pitcherId: ps.pitcherId,
+      name: ps.name,
+      role: ps.role,
+      appearances: (prev?.appearances ?? 0) + 1,
+      outsRecorded: (prev?.outsRecorded ?? 0) + ps.outsRecorded,
+      h: (prev?.h ?? 0) + ps.h,
+      hr: (prev?.hr ?? 0) + ps.hr,
+      bb: (prev?.bb ?? 0) + ps.bb,
+      k: (prev?.k ?? 0) + ps.k,
+      er: (prev?.er ?? 0) + ps.er,
+    };
+  });
+
   // 檢查淘汰條件
   if (!match.enemyTeam.isPlayoff && newLosses >= 3) {
     return {
@@ -1974,6 +2026,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
       losses: newLosses,
       lineup: cleanLineup,
       models: updatedModels,
+      matchHistory: nextMatchHistory,
+      seasonBatterStats: nextSeasonBatters,
+      seasonPitcherStats: nextSeasonPitchers,
       screen: 'gameover',
       warScore: run.warScore + (won ? 120 : 30),
     };
@@ -1985,6 +2040,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
       losses: newLosses,
       lineup: cleanLineup,
       models: updatedModels,
+      matchHistory: nextMatchHistory,
+      seasonBatterStats: nextSeasonBatters,
+      seasonPitcherStats: nextSeasonPitchers,
       screen: 'gameover',
       warScore: run.warScore + 50,
     };
@@ -1997,6 +2055,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
       losses: newLosses,
       lineup: cleanLineup,
       models: updatedModels,
+      matchHistory: nextMatchHistory,
+      seasonBatterStats: nextSeasonBatters,
+      seasonPitcherStats: nextSeasonPitchers,
       screen: 'victory',
       warScore: run.warScore + 500 + (underBudget ? 200 : 0),
     };
@@ -2019,6 +2080,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
     warScore: run.warScore + (won ? 150 : 40) + runDiff * 15 + (underBudget ? 60 : 0),
     lineup: cleanLineup,
     models: updatedModels,
+    matchHistory: nextMatchHistory,
+    seasonBatterStats: nextSeasonBatters,
+    seasonPitcherStats: nextSeasonPitchers,
     match: null,
     screen: 'shop',
   };

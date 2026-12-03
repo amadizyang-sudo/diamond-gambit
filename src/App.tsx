@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AutoSimMode,
   Batter,
   DefenseApproach,
   InningLength,
   OffenseApproach,
   Pitcher,
+  RosterTransaction,
   RunState,
   SabermetricModel,
   TacticCardDef,
@@ -31,9 +33,31 @@ import { DraftView } from './components/DraftView';
 import { MatchView } from './components/MatchView';
 import { ShopView } from './components/ShopView';
 import { RosterModal } from './components/RosterModal';
-import { Trophy, RotateCcw, Infinity as InfinityIcon, Repeat } from 'lucide-react';
+import { RunSummaryView } from './components/RunSummaryView';
+import { Copy, Check } from 'lucide-react';
 
 const SAVE_KEY = 'saber_deck_save_v1';
+
+function makeTx(
+  stage: number,
+  category: RosterTransaction['category'],
+  text: string
+): RosterTransaction {
+  const stageLabel =
+    stage <= 1
+      ? '開局準備'
+      : stage <= 6
+      ? `第 ${stage - 1} 戰後`
+      : stage <= 9
+      ? `季後賽前`
+      : `無盡 #${stage - 9}`;
+  return {
+    id: `tx_${Date.now()}_${Math.random()}`,
+    stageLabel,
+    category,
+    text,
+  };
+}
 
 function createInitialTitleState(): RunState {
   const seed = generateRandomSeed(6);
@@ -59,6 +83,10 @@ function createInitialTitleState(): RunState {
     deck: createStarterDeck(),
     match: null,
     shop: null,
+    matchHistory: [],
+    rosterTransactions: [],
+    seasonBatterStats: {},
+    seasonPitcherStats: {},
   };
 }
 
@@ -68,10 +96,21 @@ function loadSavedRun(): RunState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RunState;
     if (parsed && parsed.lineup && parsed.lineup.length === 9) {
+      const migratedMatch = parsed.match
+        ? {
+            ...parsed.match,
+            autoSimMode: parsed.match.autoSimMode ?? ('off' as AutoSimMode),
+          }
+        : null;
       return {
         ...parsed,
         seed: parsed.seed || generateRandomSeed(6),
         rngStep: parsed.rngStep ?? 0,
+        match: migratedMatch,
+        matchHistory: parsed.matchHistory ?? [],
+        rosterTransactions: parsed.rosterTransactions ?? [],
+        seasonBatterStats: parsed.seasonBatterStats ?? {},
+        seasonPitcherStats: parsed.seasonPitcherStats ?? {},
       };
     }
   } catch {
@@ -89,6 +128,7 @@ export function App() {
   });
   const [showRosterModal, setShowRosterModal] = useState(false);
   const [triggeredModelIds, setTriggeredModelIds] = useState<string[]>([]);
+  const [copiedCornerSeed, setCopiedCornerSeed] = useState(false);
 
   // Apply CSS theme to document root
   useEffect(() => {
@@ -123,6 +163,16 @@ export function App() {
     );
     const starterModel = commonModels[0] ? [{ ...commonModels[0] }] : [];
 
+    const initialTxs: RosterTransaction[] = [
+      makeTx(
+        1,
+        'draft',
+        `開局隨機抽籤完成（種子 ${chosenSeed}）：先發投手【${pitchers[0].name}】、中心四棒【${lineup[3].name}】${
+          starterModel[0] ? `、起始模型【${starterModel[0].name}】` : ''
+        }`
+      ),
+    ];
+
     setRun((prev) => ({
       ...createInitialTitleState(),
       theme: prev.theme,
@@ -137,6 +187,10 @@ export function App() {
       deck: createStarterDeck(),
       gold: 6,
       redraftsLeft: 1,
+      matchHistory: [],
+      rosterTransactions: initialTxs,
+      seasonBatterStats: {},
+      seasonPitcherStats: {},
     }));
   };
 
@@ -158,7 +212,6 @@ export function App() {
 
   const handleReturnToTitle = () => {
     soundEngine.playCardFlip();
-    // 回到主畫面（進度已自動儲存在 localStorage，且預填目前種子方便參考或修改）
     setRun((prev) => {
       if (prev.screen !== 'gameover') {
         try {
@@ -184,6 +237,14 @@ export function App() {
         pitchers,
         rngStep: rng.getStep(),
         redraftsLeft: prev.redraftsLeft - 1,
+        rosterTransactions: [
+          ...prev.rosterTransactions,
+          makeTx(
+            1,
+            'draft',
+            `使用開局重骰：新先發投手【${pitchers[0].name}】、新四棒【${lineup[3].name}】`
+          ),
+        ],
       };
     });
   };
@@ -227,6 +288,10 @@ export function App() {
       ...prev,
       gold: prev.gold + refund,
       models: prev.models.filter((_, i) => i !== index),
+      rosterTransactions: [
+        ...prev.rosterTransactions,
+        makeTx(prev.stage, 'model', `出售數據分析模型【${m.name}】（回收 +${refund}G）`),
+      ],
     }));
   };
 
@@ -286,28 +351,28 @@ export function App() {
     setRun((prev) => switchPlayerPitcher(prev, pitcherIdx));
   };
 
-  const handleToggleAutoSim = () => {
+  const handleSetAutoSimMode = (mode: AutoSimMode) => {
     setRun((prev) => {
       if (!prev.match) return prev;
       return {
         ...prev,
         match: {
           ...prev.match,
-          autoSim: !prev.match.autoSim,
+          autoSimMode: mode,
           autoPauseReason: null,
         },
       };
     });
   };
 
-  const handleDismissAutoPause = (resumeAutoSim: boolean) => {
+  const handleDismissAutoPause = (nextMode: AutoSimMode) => {
     setRun((prev) => {
       if (!prev.match) return prev;
       return {
         ...prev,
         match: {
           ...prev.match,
-          autoSim: resumeAutoSim,
+          autoSimMode: nextMode,
           autoPauseReason: null,
         },
       };
@@ -327,6 +392,10 @@ export function App() {
       ...prev,
       gold: prev.gold - model.price,
       models: [...prev.models, { ...model }],
+      rosterTransactions: [
+        ...prev.rosterTransactions,
+        makeTx(prev.stage, 'model', `導入數據分析模型【${model.name}】（-${model.price}G）`),
+      ],
       shop: prev.shop
         ? { ...prev.shop, models: prev.shop.models.filter((m) => m.id !== model.id) }
         : null,
@@ -338,12 +407,21 @@ export function App() {
     soundEngine.playGold();
     setRun((prev) => {
       const nextLineup = [...prev.lineup];
-      const slotRole = nextLineup[replaceIdx].slotRole ?? nextLineup[replaceIdx].position;
+      const oldBatter = nextLineup[replaceIdx];
+      const slotRole = oldBatter.slotRole ?? oldBatter.position;
       nextLineup[replaceIdx] = { ...batter, slotRole };
       return {
         ...prev,
         gold: prev.gold - batter.cost + 1,
         lineup: nextLineup,
+        rosterTransactions: [
+          ...prev.rosterTransactions,
+          makeTx(
+            prev.stage,
+            'batter',
+            `簽下打者 [${batter.position}]【${batter.name}】（${batter.cost}G），替換第 ${replaceIdx + 1} 棒【${oldBatter.name}】`
+          ),
+        ],
         shop: prev.shop
           ? { ...prev.shop, batters: prev.shop.batters.filter((b) => b.id !== batter.id) }
           : null,
@@ -356,11 +434,20 @@ export function App() {
     soundEngine.playGold();
     setRun((prev) => {
       const nextPitchers = [...prev.pitchers];
+      const oldPitcher = nextPitchers[replaceIdx];
       nextPitchers[replaceIdx] = { ...pitcher };
       return {
         ...prev,
         gold: prev.gold - pitcher.cost + 1,
         pitchers: nextPitchers,
+        rosterTransactions: [
+          ...prev.rosterTransactions,
+          makeTx(
+            prev.stage,
+            'pitcher',
+            `簽下投手 [${pitcher.role}]【${pitcher.name}】（${pitcher.cost}G），替換【${oldPitcher.name}】`
+          ),
+        ],
         shop: prev.shop ? { ...prev.shop, pitcher: null } : null,
       };
     });
@@ -438,6 +525,14 @@ export function App() {
     });
   };
 
+  const handleCopyCornerSeed = () => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(run.seed).catch(() => {});
+    }
+    setCopiedCornerSeed(true);
+    window.setTimeout(() => setCopiedCornerSeed(false), 1400);
+  };
+
   if (run.screen === 'title') {
     return (
       <TitleScreen
@@ -456,7 +551,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col p-2.5 gap-2.5 max-w-[1440px] mx-auto sd-scanlines">
+    <div className="min-h-screen flex flex-col p-2.5 pb-12 gap-2.5 max-w-[1440px] mx-auto sd-scanlines relative">
       <TopBar
         run={run}
         triggeredModelIds={triggeredModelIds}
@@ -484,7 +579,7 @@ export function App() {
           onPlayCard={handlePlayCard}
           onResolveAtBat={handleResolveAtBat}
           onSwitchPitcher={handleSwitchPitcher}
-          onToggleAutoSim={handleToggleAutoSim}
+          onSetAutoSimMode={handleSetAutoSimMode}
           onDismissAutoPause={handleDismissAutoPause}
           onFinishMatch={handleFinishMatch}
         />
@@ -506,79 +601,35 @@ export function App() {
       )}
 
       {(run.screen === 'victory' || run.screen === 'gameover') && (
-        <div className="flex-1 flex items-center justify-center p-4">
-          <div className="sd-panel max-w-lg w-full p-8 text-center space-y-4 border-2 border-[var(--accent-primary)]">
-            <Trophy
-              className={`w-16 h-16 mx-auto ${
-                run.screen === 'victory' ? 'text-amber-400' : 'text-slate-400'
-              }`}
-            />
-            <h2 className="text-3xl font-black sd-font-display text-[var(--accent-primary)]">
-              {run.screen === 'victory' ? '世界大賽總冠軍！' : '賽季遺憾止步'}
-            </h2>
-            <p className="text-sm text-[var(--text-muted)]">
-              {run.screen === 'victory'
-                ? '恭喜總管！你用小市場魔球數據打線擊敗了邪惡豪門星艦隊，締造數據王朝傳奇！'
-                : '這輪賽季結束了，你可以用相同種子重新挑戰一次，或回主畫面開啟全新賽季！'}
-            </p>
-            <div className="grid grid-cols-4 gap-2 py-3 px-4 rounded bg-black/35 border border-white/10 font-mono">
-              <div>
-                <div className="text-[10px] text-[var(--text-muted)]">賽季戰績</div>
-                <div className="text-base font-black text-emerald-300">
-                  {run.wins}W-{run.losses}L
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[var(--text-muted)]">最終階段</div>
-                <div className="text-base font-black text-amber-300">第 {run.stage} 戰</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[var(--text-muted)]">魔球 WAR</div>
-                <div className="text-base font-black text-sky-300">{run.warScore}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[var(--text-muted)]">遊戲種子</div>
-                <div className="text-base font-black text-amber-200">{run.seed}</div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 pt-2">
-              {run.screen === 'victory' && (
-                <button
-                  onClick={handleEnterEndless}
-                  className="sd-btn w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center justify-center gap-1.5"
-                >
-                  <InfinityIcon className="w-4 h-4" />
-                  進入無盡魔球賽季 (+15G)
-                </button>
-              )}
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  onClick={handleReplaySameSeed}
-                  className="sd-btn flex-1 py-2.5 text-sm bg-emerald-600/90 hover:bg-emerald-500 text-white flex items-center justify-center gap-1.5"
-                >
-                  <Repeat className="w-4 h-4" />
-                  同種子重玩 ({run.seed})
-                </button>
-                <button
-                  onClick={() => {
-                    setSeedInput('');
-                    setRun((prev) => ({
-                      ...createInitialTitleState(),
-                      theme: prev.theme,
-                      inningLength: prev.inningLength,
-                    }));
-                  }}
-                  className="sd-btn flex-1 py-2.5 text-sm bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1.5"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  回到主畫面
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <RunSummaryView
+          run={run}
+          onEnterEndless={handleEnterEndless}
+          onReplaySameSeed={handleReplaySameSeed}
+          onReturnToTitle={() => {
+            setSeedInput('');
+            setRun((prev) => ({
+              ...createInitialTitleState(),
+              theme: prev.theme,
+              inningLength: prev.inningLength,
+            }));
+          }}
+        />
       )}
+
+      {/* 右下角常駐遊戲種子碼膠囊（可一鍵複製） */}
+      <button
+        onClick={handleCopyCornerSeed}
+        className="fixed bottom-2.5 right-3 z-30 px-2.5 py-1 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-amber-400/45 text-[11px] font-mono text-slate-200 shadow-lg backdrop-blur-sm flex items-center gap-1.5 cursor-pointer transition-all"
+        title="點擊複製本輪遊戲種子碼"
+      >
+        <span className="text-[var(--text-muted)]">SEED</span>
+        <span className="font-black text-amber-300 tracking-wider">{run.seed}</span>
+        {copiedCornerSeed ? (
+          <Check className="w-3.5 h-3.5 text-emerald-400" />
+        ) : (
+          <Copy className="w-3 h-3 opacity-75" />
+        )}
+      </button>
 
       {showRosterModal && (
         <RosterModal

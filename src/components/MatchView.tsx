@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AutoSimMode,
   DefenseApproach,
   OffenseApproach,
   RunState,
@@ -12,7 +13,7 @@ import { ProbabilityBar } from './ProbabilityBar';
 import {
   Zap,
   FastForward,
-  Pause,
+  Square,
   RefreshCw,
   AlertTriangle,
   Crosshair,
@@ -22,6 +23,7 @@ import {
   BarChart3,
   ChevronLeft,
   Award,
+  SkipForward,
 } from 'lucide-react';
 
 interface MatchViewProps {
@@ -29,8 +31,8 @@ interface MatchViewProps {
   onPlayCard: (cardUid: string) => void;
   onResolveAtBat: (approach: OffenseApproach | DefenseApproach) => void;
   onSwitchPitcher: (pitcherIdx: number) => void;
-  onToggleAutoSim: () => void;
-  onDismissAutoPause: (resumeAutoSim: boolean) => void;
+  onSetAutoSimMode: (mode: AutoSimMode) => void;
+  onDismissAutoPause: (nextMode: AutoSimMode) => void;
   onFinishMatch: () => void;
 }
 
@@ -52,7 +54,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
   onPlayCard,
   onResolveAtBat,
   onSwitchPitcher,
-  onToggleAutoSim,
+  onSetAutoSimMode,
   onDismissAutoPause,
   onFinishMatch,
 }) => {
@@ -71,15 +73,16 @@ export const MatchView: React.FC<MatchViewProps> = ({
     }
   }, [match.finished, match.enemyTeam.id]);
 
-  // Auto-Sim 步進計時器
+  // Auto-Sim 步進計時器（clutch 關鍵暫停 450ms / full 一律自動模擬 260ms）
   useEffect(() => {
-    if (!match.autoSim || match.finished || match.autoPauseReason) return;
+    if (match.autoSimMode === 'off' || match.finished || match.autoPauseReason) return;
+    const delay = match.autoSimMode === 'full' ? 260 : 450;
     const timer = window.setTimeout(() => {
       onResolveAtBat('balanced');
-    }, 450);
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [
-    match.autoSim,
+    match.autoSimMode,
     match.finished,
     match.autoPauseReason,
     match.inning,
@@ -232,18 +235,40 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={onToggleAutoSim}
-                disabled={match.finished}
-                className={`sd-btn px-2.5 py-1 text-xs flex items-center gap-1 ${
-                  match.autoSim
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
-                }`}
-              >
-                {match.autoSim ? <Pause className="w-3.5 h-3.5" /> : <FastForward className="w-3.5 h-3.5" />}
-                <span>{match.autoSim ? '暫停快轉' : 'AUTO 快轉'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                {match.autoSimMode === 'off' ? (
+                  <>
+                    <button
+                      onClick={() => onSetAutoSimMode('clutch')}
+                      disabled={match.finished}
+                      className="sd-btn px-2 py-1 text-[11px] bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
+                      title="自動快轉，遇到得點圈或投手危機時暫停通知"
+                    >
+                      <FastForward className="w-3.5 h-3.5 text-amber-300" />
+                      <span>AUTO 關鍵暫停</span>
+                    </button>
+                    <button
+                      onClick={() => onSetAutoSimMode('full')}
+                      disabled={match.finished}
+                      className="sd-btn px-2 py-1 text-[11px] bg-amber-500/20 border-amber-400/60 text-amber-200 flex items-center gap-1"
+                      title="全程高速自動模擬至比賽結束，不跳關鍵暫停視窗"
+                    >
+                      <SkipForward className="w-3.5 h-3.5" />
+                      <span>一律自動模擬</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => onSetAutoSimMode('off')}
+                    className="sd-btn px-3 py-1 text-xs bg-rose-600 hover:bg-rose-500 border-rose-300 text-white font-black flex items-center gap-1.5 animate-pulse"
+                  >
+                    <Square className="w-3 h-3 fill-white" />
+                    <span>
+                      中斷模擬（{match.autoSimMode === 'full' ? '一律模擬中' : '關鍵快轉中'}）
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="px-2 py-1.5 rounded bg-black/30 border border-white/10 text-[11px]">
@@ -368,9 +393,27 @@ export const MatchView: React.FC<MatchViewProps> = ({
         isPlayerOffense={isOff}
       />
 
-      {/* Row 3: Action Controls (Pitch Prediction / Bunt / Bullpen) */}
+      {/* Row 3: Action Controls (or Interrupt Auto-Sim Banner when simulating) */}
       <div className="sd-panel p-2.5 flex flex-wrap items-center justify-between gap-2">
-        {isOff ? (
+        {match.autoSimMode !== 'off' && !match.finished ? (
+          <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2 py-1">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
+              <SkipForward className="w-4 h-4 animate-bounce" />
+              <span>
+                {match.autoSimMode === 'full'
+                  ? '正在進行【一律自動模擬】— 高速推演至比賽結束...'
+                  : '正在進行【AUTO 關鍵暫停快轉】— 遇關鍵時刻將自動暫停...'}
+              </span>
+            </div>
+            <button
+              onClick={() => onSetAutoSimMode('off')}
+              className="sd-btn px-4 py-2 text-xs sm:text-sm bg-rose-600 hover:bg-rose-500 border-rose-300 text-white font-black flex items-center gap-1.5"
+            >
+              <Square className="w-3.5 h-3.5 fill-white" />
+              中斷模擬・立即接手
+            </button>
+          </div>
+        ) : isOff ? (
           <>
             <div className="flex items-center gap-1.5 text-xs font-bold text-orange-300">
               <Crosshair className="w-4 h-4" />
@@ -748,20 +791,29 @@ export const MatchView: React.FC<MatchViewProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <div className="flex flex-col gap-2 pt-1">
               <button
-                onClick={() => onDismissAutoPause(false)}
-                className="sd-btn flex-1 py-2.5 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
+                onClick={() => onDismissAutoPause('off')}
+                className="sd-btn w-full py-2.5 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
               >
                 親自接手指揮
               </button>
-              <button
-                onClick={() => onDismissAutoPause(true)}
-                className="sd-btn flex-1 py-2.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1"
-              >
-                <FastForward className="w-3.5 h-3.5" />
-                忽略並繼續快轉
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  onClick={() => onDismissAutoPause('clutch')}
+                  className="sd-btn flex-1 py-2 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1"
+                >
+                  <FastForward className="w-3.5 h-3.5" />
+                  忽略並繼續快轉
+                </button>
+                <button
+                  onClick={() => onDismissAutoPause('full')}
+                  className="sd-btn flex-1 py-2 text-xs bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center justify-center gap-1"
+                >
+                  <SkipForward className="w-3.5 h-3.5" />
+                  改為一律自動模擬
+                </button>
+              </div>
             </div>
           </div>
         </div>

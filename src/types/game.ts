@@ -248,6 +248,54 @@ export interface MatchSummaryStats {
   guessTotal: number;
 }
 
+export type AutoSimMode = 'off' | 'clutch' | 'full';
+
+export interface MatchRecord {
+  stage: number;
+  stageLabel: string;
+  enemyName: string;
+  playerScore: number;
+  enemyScore: number;
+  won: boolean;
+  playerHits: number;
+  enemyHits: number;
+  playerHr: number;
+}
+
+export interface RosterTransaction {
+  id: string;
+  stageLabel: string;
+  category: 'draft' | 'batter' | 'pitcher' | 'model';
+  text: string;
+}
+
+export interface SeasonBatterStat {
+  batterId: string;
+  name: string;
+  position: FieldPosition;
+  games: number;
+  ab: number;
+  h: number;
+  hr: number;
+  rbi: number;
+  bb: number;
+  k: number;
+  sfSac: number;
+}
+
+export interface SeasonPitcherStat {
+  pitcherId: string;
+  name: string;
+  role: PitcherRole;
+  appearances: number;
+  outsRecorded: number;
+  h: number;
+  hr: number;
+  bb: number;
+  k: number;
+  er: number;
+}
+
 export interface MatchState {
   enemyTeam: EnemyTeam;
   maxInnings: InningLength;
@@ -298,7 +346,7 @@ export interface MatchState {
   pitchRevealed: boolean;
 
   abMods: ActiveAtBatModifiers;
-  autoSim: boolean;
+  autoSimMode: AutoSimMode;
   autoPauseReason: string | null;
   lastResultBanner: {
     title: string;
@@ -359,4 +407,10 @@ export interface RunState {
 
   match: MatchState | null;
   shop: ShopState | null;
+
+  /** Season-long summary tracking */
+  matchHistory: MatchRecord[];
+  rosterTransactions: RosterTransaction[];
+  seasonBatterStats: Record<string, SeasonBatterStat>;
+  seasonPitcherStats: Record<string, SeasonPitcherStat>;
 }

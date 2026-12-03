@@ -162,9 +162,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="sd-btn flex-1 w-full py-3 text-sm sm:text-base bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center justify-center gap-2"
           >
             <Play className="w-4 h-4 fill-slate-950" />
-            {seedInput.trim()
-              ? `以種子 [${seedInput.trim()}] 開始新賽季`
-              : '開始新賽季（隨機分配 25 人庫陣容）'}
+            開始新賽季
           </button>
 
           {hasSavedRun && (

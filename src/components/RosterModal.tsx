@@ -186,8 +186,12 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                         {def.offName} / {def.defName}
                         {c.upgraded && ' +'}
                       </span>
-                      <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
-                        {def.id === 'T16' ? 'X' : cost}費
+                      <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">
+                        {def.id === 'T16'
+                          ? '耗全部能量'
+                          : cost === 0
+                          ? '免耗能量'
+                          : `消耗 ${cost} 能量`}
                       </span>
                     </div>
                     <div className="text-[11px] text-orange-200">攻：{def.offDesc}</div>

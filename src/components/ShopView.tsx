@@ -357,10 +357,16 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           <span className="font-mono text-sm text-amber-300">{t.shopPrice}G</span>
                         </div>
                         <div className="p-2 rounded bg-orange-950/40 border border-orange-400/30 text-orange-200 leading-snug">
-                          <strong>進攻面（{t.cost}費）：</strong>{t.offDesc}
+                          <strong>
+                            進攻面（{t.id === 'T16' ? '消耗全部能量' : t.cost === 0 ? '免耗能量' : `消耗 ${t.cost} 能量`}）：
+                          </strong>
+                          {t.offDesc}
                         </div>
                         <div className="p-2 rounded bg-sky-950/40 border border-sky-400/30 text-sky-200 leading-snug">
-                          <strong>守備面（{t.cost}費）：</strong>{t.defDesc}
+                          <strong>
+                            守備面（{t.id === 'T16' ? '消耗全部能量' : t.cost === 0 ? '免耗能量' : `消耗 ${t.cost} 能量`}）：
+                          </strong>
+                          {t.defDesc}
                         </div>
                       </div>
                       <button
@@ -698,7 +704,13 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           {def.offName} / {def.defName}
                           {c.upgraded && ' +'}
                         </span>
-                        <span className="font-mono text-amber-300">{cost}費</span>
+                        <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                          {def.id === 'T16'
+                            ? '消耗全部能量'
+                            : cost === 0
+                            ? '免耗能量 (0)'
+                            : `消耗 ${cost} 能量`}
+                        </span>
                       </div>
                       <div className="text-[11px] text-orange-200">攻：{def.offDesc}</div>
                       <div className="text-[11px] text-sky-200">守：{def.defDesc}</div>
