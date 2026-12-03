@@ -748,11 +748,23 @@ export function calculateClash(
     if (previewApproach === 'breaking' && hit) kWeightAdd += 12;
   }
 
+  // 單半局失分止血警戒（若對手單半局已狂失 4 分以上，啟動保守深遠守備止血）
+  const halfInningRuns = isOff
+    ? (match.inningScoresPlayer[match.inning - 1] ?? 0)
+    : (match.inningScoresEnemy[match.inning - 1] ?? 0);
+  const currentTeamScore = isOff ? match.playerScore : match.enemyScore;
+  if (halfInningRuns >= 4) {
+    defAdd += (halfInningRuns - 3) * 12;
+  }
+
   const offFinal = Math.max(10, Math.round((offBase + offAdd) * Math.max(0.3, offMult) * guessMultOff));
   const defFinal = Math.max(10, Math.round((defBase + defAdd) * Math.max(0.3, defMult) * guessMultDef));
   const delta = offFinal - defFinal;
 
-  // === 4. 機率條權重轉換 ===
+  // 平滑軟上限壓縮曲線（tanh 遞減收益）：高連乘依然強勢，但不會使出局率崩潰歸零造成單局灌百倍分數
+  const effDelta = 52 * Math.tanh(delta / 85);
+
+  // === 4. 機率條權重轉換（對齊真實棒球 .325 OBP / 67.5% 出局基準線） ===
   const weights: OutcomeProbabilities = {
     K: 0,
     OUT: 0,
@@ -767,30 +779,32 @@ export function calculateClash(
 
   if (isBuntMode) {
     // 戰術短打模式
-    weights.SAC = canBunt ? Math.max(10, 48 + 0.25 * con + 0.1 * delta + buntWeightAdd) : 0;
-    weights['1B'] = Math.max(4, 8 + 0.28 * (spd - 40) + 0.12 * con + 0.06 * delta + bunt1BAdd);
-    weights.OUT = mods.forceBuntSuccess ? 0 : Math.max(5, 28 - 0.18 * con - 0.1 * delta);
-    weights.BB = Math.max(2, 6 + 0.15 * (eye - ctl) + bbWeightAdd);
-    weights.K = mods.forceBuntSuccess || noStrikeout ? 0 : Math.max(2, 10 + 0.15 * (stf - con) + kWeightAdd);
+    weights.SAC = canBunt ? Math.max(10, 48 + 0.25 * con + 0.12 * effDelta + buntWeightAdd) : 0;
+    weights['1B'] = Math.max(4, 8 + 0.25 * (spd - 40) + 0.1 * con + 0.08 * effDelta + bunt1BAdd);
+    weights.OUT = mods.forceBuntSuccess ? 0 : Math.max(6, 30 - 0.18 * con - 0.12 * effDelta);
+    weights.BB = Math.max(2, 6 + 0.14 * (eye - ctl) + bbWeightAdd);
+    weights.K = mods.forceBuntSuccess || noStrikeout ? 0 : Math.max(3, 11 + 0.15 * (stf - con) + kWeightAdd);
   } else {
     // 一般揮擊模式
-    let wK = Math.max(2, 22 - 0.16 * delta + 0.18 * (stf - con) + kWeightAdd);
-    let wSF = canSacFly ? Math.max(0, 12 + 0.08 * delta + 0.12 * (con + 0.5 * pwr - 75) + sfWeightAdd) : 0;
-    let wOUT = Math.max(3, 34 - 0.14 * delta - wSF * 0.65);
-    let wBB = zeroWalk ? 0 : Math.max(1, 10 + 0.04 * delta + 0.28 * (eye - ctl) + bbWeightAdd);
-    let w1B = Math.max(2, 18 + 0.15 * delta + 0.12 * con);
-    let w2B = Math.max(0, 9 + 0.12 * delta + 0.1 * pwr);
-    let w3B = Math.max(0, 2 + 0.04 * delta + 0.08 * spd);
-    let wHR = Math.max(0, 5 + 0.14 * delta + 0.18 * (pwr - 50));
+    let wK = Math.max(8, 22 - 0.18 * effDelta + 0.16 * (stf - con) + kWeightAdd);
+    let wSF = canSacFly
+      ? Math.max(0, 10 + 0.06 * effDelta + 0.09 * (con + 0.5 * pwr - 75) + sfWeightAdd)
+      : 0;
+    let wOUT = Math.max(18, 46 - 0.3 * effDelta - wSF * 0.65);
+    let wBB = zeroWalk ? 0 : Math.max(2, 8.5 + 0.06 * effDelta + 0.18 * (eye - ctl) + bbWeightAdd);
+    let w1B = Math.max(3, 12 + 0.16 * effDelta + 0.08 * (con - 50));
+    let w2B = Math.max(1, 5 + 0.11 * effDelta + 0.07 * (pwr - 50));
+    let w3B = Math.max(0, 1 + 0.02 * effDelta + 0.03 * (spd - 50));
+    let wHR = Math.max(0.5, 3.5 + 0.14 * effDelta + 0.1 * (pwr - 50));
 
     // 特殊規則改寫
     if (isOff && match.enemyTeam.quirkId === 'iron_defense') {
-      w1B *= 0.72;
-      wOUT += 8;
+      w1B *= 0.75;
+      wOUT += 7;
     }
     if (!isOff && match.enemyTeam.quirkId === 'slugger_guild') {
       const enemyOrder = (match.enemyBatterIndex % 9) + 1;
-      if (enemyOrder >= 3 && enemyOrder <= 5) wHR *= 2;
+      if (enemyOrder >= 3 && enemyOrder <= 5) wHR *= 1.85;
     }
     if (noStrikeout) {
       wBB += wK * 0.45;
@@ -817,9 +831,27 @@ export function calculateClash(
       w2B *= 0.5;
     }
     if (threeTrueOutcomes) {
-      wK += wOUT * 0.45;
-      wHR += wOUT * 0.55;
+      wK += wOUT * 0.58;
+      wHR += wOUT * 0.42;
       wOUT = 0;
+    }
+
+    // 出局率軟保底護欄（確保大比分或高連乘下單局仍會正常結束，使單隊得分穩定維持在 20 分以內）
+    const outSum = wK + wOUT;
+    const hitSum = wBB + w1B + w2B + w3B + wHR + wSF;
+    const minOutRatio =
+      currentTeamScore >= 16
+        ? 0.76
+        : currentTeamScore >= 12
+        ? 0.64
+        : halfInningRuns >= 5
+        ? 0.54
+        : 0.4;
+    if (!noStrikeout && outSum / Math.max(1, outSum + hitSum) < minOutRatio) {
+      const targetOutSum = (minOutRatio / (1 - minOutRatio)) * hitSum;
+      const scale = targetOutSum / Math.max(1, outSum);
+      wK *= scale;
+      wOUT *= scale;
     }
 
     weights.K = wK;
@@ -1507,8 +1539,12 @@ export function resolveAtBat(
     const drain = 9 + (batter.passiveId === 'drain_enemy_sta' ? 8 : 0);
     enemyP.currentStamina = Math.max(0, (enemyP.currentStamina ?? enemyP.sta) - drain);
 
-    // 敵方自動換投（體力低於 22% 或 Boss 後半段換終結者）
-    if (enemyP.currentStamina < enemyP.sta * 0.22 && activeEnemyPIdx < enemyPitchers.length - 1) {
+    // 敵方自動換投（體力低於 22%、單局失分 >= 4 或 Boss 後半段換終結者）
+    const curInningPlayerRuns = (match.inningScoresPlayer[match.inning - 1] ?? 0) + runsScored;
+    if (
+      (enemyP.currentStamina < enemyP.sta * 0.22 || curInningPlayerRuns >= 4) &&
+      activeEnemyPIdx < enemyPitchers.length - 1
+    ) {
       activeEnemyPIdx += 1;
     }
     if (

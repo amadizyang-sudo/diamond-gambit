@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { RunState } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
-import { X, GripVertical } from 'lucide-react';
+import { LineupStyle } from '../utils/autoLineup';
+import { X, GripVertical, Wand2 } from 'lucide-react';
 
 interface RosterModalProps {
   run: RunState;
   canReorder: boolean;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onAutoArrangeLineup: (style: LineupStyle) => void;
   onClose: () => void;
 }
 
@@ -21,6 +23,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
   run,
   canReorder,
   onReorderBatter,
+  onAutoArrangeLineup,
   onClose,
 }) => {
   const [tab, setTab] = useState<'lineup' | 'pitchers' | 'deck'>('lineup');
@@ -57,9 +60,29 @@ export const RosterModal: React.FC<RosterModalProps> = ({
         <div className="p-4 overflow-y-auto flex-1 space-y-2">
           {tab === 'lineup' && (
             <>
-              <div className="text-xs text-[var(--text-muted)] mb-2">
-                編制：1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)。
-                {canReorder ? '直接按住列位上下拖曳即可調整 1～9 棒順序。' : '比賽進行中僅供檢視（賽後可重新拖曳排棒次）。'}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)] mb-2">
+                <span>
+                  編制：1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)。
+                  {canReorder ? '可直接拖曳或使用快速排棒。' : '比賽進行中僅供檢視。'}
+                </span>
+                {canReorder && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => onAutoArrangeLineup('MODERN')}
+                      className="sd-btn px-2 py-1 text-[11px] bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center gap-1"
+                    >
+                      <Wand2 className="w-3 h-3" />
+                      快速排棒：現代數據
+                    </button>
+                    <button
+                      onClick={() => onAutoArrangeLineup('TRADITIONAL')}
+                      className="sd-btn px-2 py-1 text-[11px] bg-emerald-500/20 border-emerald-400/50 text-emerald-200 flex items-center gap-1"
+                    >
+                      <Wand2 className="w-3 h-3" />
+                      傳統小球
+                    </button>
+                  </div>
+                )}
               </div>
               {run.lineup.map((b, idx) => {
                 const role = b.slotRole ?? b.position;

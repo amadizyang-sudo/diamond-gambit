@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { RunState } from '../types/game';
 import { getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
-import { Shuffle, GripVertical, Play, ShieldAlert } from 'lucide-react';
+import { LineupStyle } from '../utils/autoLineup';
+import { Shuffle, GripVertical, Play, ShieldAlert, Wand2 } from 'lucide-react';
 
 interface DraftViewProps {
   run: RunState;
   onRedraft: () => void;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onAutoArrangeLineup: (style: LineupStyle) => void;
   onStartMatch: () => void;
 }
 
@@ -22,6 +24,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   run,
   onRedraft,
   onReorderBatter,
+  onAutoArrangeLineup,
   onStartMatch,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -95,14 +98,32 @@ export const DraftView: React.FC<DraftViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1">
         {/* Left: 9-Man Drag-and-Drop Batting Order */}
         <div className="lg:col-span-8 sd-panel p-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-black text-[var(--accent-primary)] flex items-center gap-1.5">
               <GripVertical className="w-4 h-4" />
-              先發 9 人打序（按住卡片上下拖曳調整棒次）
+              先發 9 人打序（按住上下拖曳或快速排棒）
             </span>
-            <span className="text-xs font-mono text-emerald-300">
-              團隊總身價：{myCost}G
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={() => onAutoArrangeLineup('MODERN')}
+                className="sd-btn px-2.5 py-1 text-[11px] bg-amber-500/20 border-amber-400/60 text-amber-200 flex items-center gap-1"
+                title="現代數據流（2、4、1、3 優先＋左右交錯＋慢腳防塞車）"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                快速排棒：現代數據
+              </button>
+              <button
+                onClick={() => onAutoArrangeLineup('TRADITIONAL')}
+                className="sd-btn px-2.5 py-1 text-[11px] bg-emerald-500/20 border-emerald-400/60 text-emerald-200 flex items-center gap-1"
+                title="傳統小球流（4、3、1、2 優先＋左右交錯＋慢腳防塞車）"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                傳統小球
+              </button>
+              <span className="text-xs font-mono text-emerald-300 ml-1">
+                身價 {myCost}G
+              </span>
+            </div>
           </div>
 
           <div className="space-y-1.5">

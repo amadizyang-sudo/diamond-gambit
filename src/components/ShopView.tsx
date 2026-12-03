@@ -3,6 +3,7 @@ import { Batter, Pitcher, RunState, SabermetricModel, TacticCardDef } from '../t
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
+import { LineupStyle } from '../utils/autoLineup';
 import {
   RefreshCw,
   Play,
@@ -16,6 +17,7 @@ import {
   ShieldAlert,
   Users,
   GripVertical,
+  Wand2,
 } from 'lucide-react';
 
 interface ShopViewProps {
@@ -27,6 +29,7 @@ interface ShopViewProps {
   onUpgradeCard: (cardUid: string) => void;
   onRemoveCard: (cardUid: string) => void;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onAutoArrangeLineup: (style: LineupStyle) => void;
   onRerollShop: () => void;
   onNextMatch: () => void;
 }
@@ -49,6 +52,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onUpgradeCard,
   onRemoveCard,
   onReorderBatter,
+  onAutoArrangeLineup,
   onRerollShop,
   onNextMatch,
 }) => {
@@ -450,14 +454,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
         {/* Right 5 Cols: Always-Visible Live Lineup (Drag-and-Drop!) & Pitching Staff */}
         <div className="lg:col-span-5 sd-panel p-3 flex flex-col gap-3">
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
               <span className="text-sm font-black text-[var(--accent-primary)] flex items-center gap-1.5">
                 <Users className="w-4 h-4" />
-                目前打序陣容（可拖曳排棒次）
+                目前打序陣容
               </span>
-              <span className="text-[11px] font-mono text-emerald-300">
-                總身價 {myTeamCost}G
-              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => onAutoArrangeLineup('MODERN')}
+                  className="sd-btn px-2 py-0.5 text-[10px] bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center gap-1"
+                  title="一鍵套用現代數據流排棒（含左右交錯＋慢腳防塞車）"
+                >
+                  <Wand2 className="w-3 h-3" />
+                  現代排棒
+                </button>
+                <button
+                  onClick={() => onAutoArrangeLineup('TRADITIONAL')}
+                  className="sd-btn px-2 py-0.5 text-[10px] bg-emerald-500/20 border-emerald-400/50 text-emerald-200 flex items-center gap-1"
+                  title="一鍵套用傳統小球流排棒（含左右交錯＋慢腳防塞車）"
+                >
+                  <Wand2 className="w-3 h-3" />
+                  傳統排棒
+                </button>
+                <span className="text-[11px] font-mono text-emerald-300 ml-1">
+                  {myTeamCost}G
+                </span>
+              </div>
             </div>
 
             <div className="space-y-1.5">

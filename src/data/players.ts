@@ -1,4 +1,5 @@
 import { Batter, Pitcher, LineupSlotRole } from '../types/game';
+import { generateAutoLineup } from '../utils/autoLineup';
 
 /**
  * 25 人基礎球員庫：
@@ -760,30 +761,8 @@ export function generateRandomStarterRoster(
     if (hasEye && hasPwr && hasSpd) break;
   }
 
-  // 自動排一個合理的初始建議棒次（1-2 高上壘/速度、3-5 高長打/巧打、6-9 依序）
-  const remaining = [...chosenBatters];
-  const pickBest = (scoreFn: (b: Batter) => number): Batter => {
-    let bestIdx = 0;
-    let bestVal = -9999;
-    remaining.forEach((b, i) => {
-      const v = scoreFn(b);
-      if (v > bestVal) {
-        bestVal = v;
-        bestIdx = i;
-      }
-    });
-    return remaining.splice(bestIdx, 1)[0];
-  };
-
-  const bat1 = pickBest((b) => b.eye * 1.3 + b.spd * 0.9);
-  const bat2 = pickBest((b) => b.con * 1.1 + b.spd * 1.0);
-  const bat4 = pickBest((b) => b.pwr * 1.6 + b.con * 0.4);
-  const bat3 = pickBest((b) => b.con * 1.1 + b.pwr * 1.1 + b.eye * 0.5);
-  const bat5 = pickBest((b) => b.pwr * 1.2 + b.con * 0.7);
-  const bat9 = pickBest((b) => b.spd * 1.1 - b.pwr * 0.3);
-  const rest = remaining.sort((a, b) => b.con + b.eye + b.pwr - (a.con + a.eye + a.pwr));
-
-  const orderedLineup = [bat1, bat2, bat3, bat4, bat5, ...rest, bat9];
+  // 依《自動排棒次演算法規格書》現代數據流自動排定初始 1～9 棒
+  const orderedLineup = generateAutoLineup(chosenBatters, 'MODERN', true);
 
   // 投手抽籤：1 SP + 2 RP/CP
   const sps = shuffle(BASIC_PITCHERS.filter((p) => p.role === 'SP'), rand);

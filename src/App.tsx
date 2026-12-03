@@ -26,6 +26,7 @@ import {
   switchPlayerPitcher,
 } from './engine/gameEngine';
 import { createSeededRng, generateRandomSeed, normalizeSeed } from './utils/rng';
+import { generateAutoLineup, LineupStyle } from './utils/autoLineup';
 import { soundEngine } from './audio/soundEngine';
 import { TitleScreen } from './components/TitleScreen';
 import { TopBar } from './components/TopBar';
@@ -266,6 +267,14 @@ export function App() {
       nextLineup.splice(toIndex, 0, moved);
       return { ...prev, lineup: nextLineup };
     });
+  };
+
+  const handleAutoArrangeLineup = (style: LineupStyle) => {
+    soundEngine.playMultiplierChime(2);
+    setRun((prev) => ({
+      ...prev,
+      lineup: generateAutoLineup(prev.lineup, style, true),
+    }));
   };
 
   const handleReorderModel = (index: number, direction: -1 | 1) => {
@@ -569,6 +578,7 @@ export function App() {
           run={run}
           onRedraft={handleRedraft}
           onReorderBatter={handleReorderBatter}
+          onAutoArrangeLineup={handleAutoArrangeLineup}
           onStartMatch={handleStartMatch}
         />
       )}
@@ -595,6 +605,7 @@ export function App() {
           onUpgradeCard={handleUpgradeCard}
           onRemoveCard={handleRemoveCard}
           onReorderBatter={handleReorderBatter}
+          onAutoArrangeLineup={handleAutoArrangeLineup}
           onRerollShop={handleRerollShop}
           onNextMatch={handleStartMatch}
         />
@@ -636,6 +647,7 @@ export function App() {
           run={run}
           canReorder={run.screen === 'draft' || run.screen === 'shop'}
           onReorderBatter={handleReorderBatter}
+          onAutoArrangeLineup={handleAutoArrangeLineup}
           onClose={() => setShowRosterModal(false)}
         />
       )}
