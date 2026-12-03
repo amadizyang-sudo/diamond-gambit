@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -9,6 +9,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Trash2,
+  Home,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { RunState, ThemeId } from '../types/game';
 
@@ -19,6 +22,7 @@ interface TopBarProps {
   onChangeTheme: (theme: ThemeId) => void;
   onToggleSound: () => void;
   onOpenRoster: () => void;
+  onReturnToTitle: () => void;
   onReorderModel: (index: number, direction: -1 | 1) => void;
   onSellModel?: (index: number) => void;
 }
@@ -43,9 +47,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   onChangeTheme,
   onToggleSound,
   onOpenRoster,
+  onReturnToTitle,
   onReorderModel,
   onSellModel,
 }) => {
+  const [copiedSeed, setCopiedSeed] = useState(false);
+
   const stageText =
     run.stage <= 6
       ? `例行賽 ${run.stage}/6`
@@ -63,32 +70,44 @@ export const TopBar: React.FC<TopBarProps> = ({
     onChangeTheme(next);
   };
 
+  const handleCopySeed = () => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(run.seed).catch(() => {});
+    }
+    setCopiedSeed(true);
+    window.setTimeout(() => setCopiedSeed(false), 1400);
+  };
+
   return (
     <header className="sd-panel px-3 py-2 flex flex-wrap items-center justify-between gap-2 relative z-20">
-      {/* Left: Season status & Gold */}
-      <div className="flex items-center gap-2.5 flex-wrap">
+      {/* Left: Season status, Gold & Seed */}
+      <div className="flex items-center gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-black/30 border border-white/10">
           <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
           <span className="font-bold text-xs sm:text-sm tracking-wide">{stageText}</span>
           <span className="text-xs px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">
             {run.wins}勝-{run.losses}敗
           </span>
-          {run.stage <= 6 && (
-            <span className="text-[10px] text-[var(--text-muted)] hidden md:inline">
-              (最多2敗)
-            </span>
-          )}
         </div>
 
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold text-sm sd-font-display">
+        <div className="flex items-center gap-1 px-2 py-1 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold text-sm sd-font-display">
           <Coins className="w-4 h-4" />
           <span>{run.gold}G</span>
         </div>
 
-        <div className="hidden xl:flex items-center gap-1 px-2 py-1 rounded bg-black/25 text-xs text-[var(--text-muted)]">
-          <span>WAR</span>
-          <span className="font-mono font-bold text-[var(--accent-primary)]">{run.warScore}</span>
-        </div>
+        <button
+          onClick={handleCopySeed}
+          className="px-2 py-1 rounded bg-black/30 hover:bg-black/45 border border-white/15 text-[11px] font-mono text-slate-200 flex items-center gap-1 cursor-pointer transition-colors"
+          title="點擊複製本輪遊戲種子碼（可於主畫面重玩同一局）"
+        >
+          <span className="text-[var(--text-muted)]">SEED</span>
+          <span className="font-bold text-amber-300">{run.seed}</span>
+          {copiedSeed ? (
+            <Check className="w-3 h-3 text-emerald-400" />
+          ) : (
+            <Copy className="w-3 h-3 opacity-60" />
+          )}
+        </button>
       </div>
 
       {/* Center: 5 Sabermetric Model Slots */}
@@ -167,11 +186,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         })}
       </div>
 
-      {/* Right: Roster, Theme Switcher, Sound */}
+      {/* Right: Roster, Theme Switcher, Sound & Return to Home */}
       <div className="flex items-center gap-1.5">
         <button
           onClick={onOpenRoster}
-          className="sd-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
+          className="sd-btn px-2 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
           title="檢視／調整 9 人打序與牛棚"
         >
           <Users className="w-3.5 h-3.5" />
@@ -180,11 +199,11 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={cycleTheme}
-          className="sd-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--accent-primary)] flex items-center gap-1"
+          className="sd-btn px-2 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--accent-primary)] flex items-center gap-1"
           title="切換視覺主題風格"
         >
           <Palette className="w-3.5 h-3.5" />
-          <span>{THEME_LABELS[run.theme]}</span>
+          <span className="hidden md:inline">{THEME_LABELS[run.theme]}</span>
         </button>
 
         <button
@@ -192,7 +211,20 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="sd-btn p-1.5 bg-[var(--bg-panel-alt)] text-[var(--text-main)]"
           title={run.soundEnabled ? '關閉音效' : '開啟音效'}
         >
-          {run.soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-rose-400" />}
+          {run.soundEnabled ? (
+            <Volume2 className="w-4 h-4 text-emerald-400" />
+          ) : (
+            <VolumeX className="w-4 h-4 text-rose-400" />
+          )}
+        </button>
+
+        <button
+          onClick={onReturnToTitle}
+          className="sd-btn px-2 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-slate-200 hover:text-amber-300 flex items-center gap-1"
+          title="回到主畫面（目前進度已自動保存）"
+        >
+          <Home className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">主畫面</span>
         </button>
       </div>
     </header>

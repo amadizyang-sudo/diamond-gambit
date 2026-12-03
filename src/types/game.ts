@@ -340,6 +340,9 @@ export interface RunState {
   inningLength: InningLength;
   soundEnabled: boolean;
 
+  seed: string;
+  rngStep: number;
+
   stage: number; // 1..6 Regular, 7..9 Playoffs, 10+ Endless
   wins: number;
   losses: number;

@@ -23,6 +23,7 @@ import {
   shuffle,
   switchPlayerPitcher,
 } from './engine/gameEngine';
+import { createSeededRng, generateRandomSeed, normalizeSeed } from './utils/rng';
 import { soundEngine } from './audio/soundEngine';
 import { TitleScreen } from './components/TitleScreen';
 import { TopBar } from './components/TopBar';
@@ -30,17 +31,21 @@ import { DraftView } from './components/DraftView';
 import { MatchView } from './components/MatchView';
 import { ShopView } from './components/ShopView';
 import { RosterModal } from './components/RosterModal';
-import { Trophy, RotateCcw, Infinity as InfinityIcon } from 'lucide-react';
+import { Trophy, RotateCcw, Infinity as InfinityIcon, Repeat } from 'lucide-react';
 
 const SAVE_KEY = 'saber_deck_save_v1';
 
 function createInitialTitleState(): RunState {
-  const { lineup, pitchers } = generateRandomStarterRoster();
+  const seed = generateRandomSeed(6);
+  const rng = createSeededRng(seed, 0);
+  const { lineup, pitchers } = generateRandomStarterRoster(rng.next);
   return {
     screen: 'title',
     theme: 'retro',
     inningLength: 3,
     soundEnabled: true,
+    seed,
+    rngStep: rng.getStep(),
     stage: 1,
     wins: 0,
     losses: 0,
@@ -63,7 +68,11 @@ function loadSavedRun(): RunState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RunState;
     if (parsed && parsed.lineup && parsed.lineup.length === 9) {
-      return parsed;
+      return {
+        ...parsed,
+        seed: parsed.seed || generateRandomSeed(6),
+        rngStep: parsed.rngStep ?? 0,
+      };
     }
   } catch {
     return null;
@@ -73,7 +82,11 @@ function loadSavedRun(): RunState | null {
 
 export function App() {
   const [run, setRun] = useState<RunState>(() => createInitialTitleState());
-  const [hasSavedRun, setHasSavedRun] = useState<boolean>(() => Boolean(loadSavedRun()));
+  const [seedInput, setSeedInput] = useState<string>('');
+  const [savedMeta, setSavedMeta] = useState<{ exists: boolean; seed?: string }>(() => {
+    const saved = loadSavedRun();
+    return { exists: Boolean(saved), seed: saved?.seed };
+  });
   const [showRosterModal, setShowRosterModal] = useState(false);
   const [triggeredModelIds, setTriggeredModelIds] = useState<string[]>([]);
 
@@ -92,18 +105,22 @@ export function App() {
     if (run.screen !== 'title' && run.screen !== 'gameover') {
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(run));
-        setHasSavedRun(true);
+        setSavedMeta({ exists: true, seed: run.seed });
       } catch {
         // ignore quota errors
       }
     }
   }, [run]);
 
-  const handleStartNewRun = () => {
+  const startRunWithSeed = (explicitSeed?: string) => {
     soundEngine.playCardFlip();
-    const { lineup, pitchers } = generateRandomStarterRoster();
-    // 贈送 1 個起始普通數據模型讓玩家立刻體驗連乘快感！
-    const commonModels = shuffle(SABERMETRIC_MODELS.filter((m) => m.rarity === 'common'));
+    const chosenSeed = normalizeSeed(explicitSeed !== undefined ? explicitSeed : seedInput);
+    const rng = createSeededRng(chosenSeed, 0);
+    const { lineup, pitchers } = generateRandomStarterRoster(rng.next);
+    const commonModels = shuffle(
+      SABERMETRIC_MODELS.filter((m) => m.rarity === 'common'),
+      rng.next
+    );
     const starterModel = commonModels[0] ? [{ ...commonModels[0] }] : [];
 
     setRun((prev) => ({
@@ -111,6 +128,8 @@ export function App() {
       theme: prev.theme,
       inningLength: prev.inningLength,
       soundEnabled: prev.soundEnabled,
+      seed: chosenSeed,
+      rngStep: rng.getStep(),
       screen: 'draft',
       lineup,
       pitchers,
@@ -121,6 +140,14 @@ export function App() {
     }));
   };
 
+  const handleStartNewRun = () => {
+    startRunWithSeed(seedInput);
+  };
+
+  const handleReplaySameSeed = () => {
+    startRunWithSeed(run.seed);
+  };
+
   const handleContinueRun = () => {
     const saved = loadSavedRun();
     if (saved) {
@@ -129,16 +156,36 @@ export function App() {
     }
   };
 
+  const handleReturnToTitle = () => {
+    soundEngine.playCardFlip();
+    // 回到主畫面（進度已自動儲存在 localStorage，且預填目前種子方便參考或修改）
+    setRun((prev) => {
+      if (prev.screen !== 'gameover') {
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(prev));
+          setSavedMeta({ exists: true, seed: prev.seed });
+        } catch {
+          // ignore
+        }
+      }
+      return { ...prev, screen: 'title' };
+    });
+  };
+
   const handleRedraft = () => {
     if (run.redraftsLeft <= 0) return;
     soundEngine.playCardFlip();
-    const { lineup, pitchers } = generateRandomStarterRoster();
-    setRun((prev) => ({
-      ...prev,
-      lineup,
-      pitchers,
-      redraftsLeft: prev.redraftsLeft - 1,
-    }));
+    setRun((prev) => {
+      const rng = createSeededRng(prev.seed, prev.rngStep);
+      const { lineup, pitchers } = generateRandomStarterRoster(rng.next);
+      return {
+        ...prev,
+        lineup,
+        pitchers,
+        rngStep: rng.getStep(),
+        redraftsLeft: prev.redraftsLeft - 1,
+      };
+    });
   };
 
   const handleReorderBatter = (fromIndex: number, toIndex: number) => {
@@ -185,13 +232,18 @@ export function App() {
 
   const handleStartMatch = () => {
     soundEngine.playBatCrack('normal');
-    const enemy = getEnemyForStage(run.stage);
-    setRun((prev) => ({
-      ...prev,
-      screen: 'match',
-      shop: null,
-      match: initMatch(prev, enemy),
-    }));
+    setRun((prev) => {
+      const enemy = getEnemyForStage(prev.stage);
+      const rng = createSeededRng(prev.seed, prev.rngStep);
+      const match = initMatch(prev, enemy, rng.next);
+      return {
+        ...prev,
+        rngStep: rng.getStep(),
+        screen: 'match',
+        shop: null,
+        match,
+      };
+    });
   };
 
   const handlePlayCard = (cardUid: string) => {
@@ -204,7 +256,6 @@ export function App() {
       const next = resolveAtBat(prev, approach);
       const banner = next.match?.lastResultBanner;
       if (banner) {
-        // Sound feedback based on outcome
         if (banner.outcome === 'HR') {
           soundEngine.playHomeRun();
         } else if (banner.outcome === 'K') {
@@ -215,7 +266,6 @@ export function App() {
           soundEngine.playBatCrack('soft');
         }
 
-        // Balatro-style staggered chimes & pop highlights for triggered models
         const modelIds = banner.triggers
           .map((t) => t.sourceId)
           .filter((id) => id.startsWith('M'));
@@ -292,7 +342,7 @@ export function App() {
       nextLineup[replaceIdx] = { ...batter, slotRole };
       return {
         ...prev,
-        gold: prev.gold - batter.cost + 1, // 舊球員折抵 +1G
+        gold: prev.gold - batter.cost + 1,
         lineup: nextLineup,
         shop: prev.shop
           ? { ...prev.shop, batters: prev.shop.batters.filter((b) => b.id !== batter.id) }
@@ -356,12 +406,14 @@ export function App() {
     soundEngine.playCardFlip();
     setRun((prev) => {
       if (!prev.shop) return prev;
-      const nextShop = generateShopItems(prev, prev.shop.rerollCost + 1);
+      const rng = createSeededRng(prev.seed, prev.rngStep);
+      const nextShop = generateShopItems(prev, prev.shop.rerollCost + 1, rng.next);
       nextShop.upgradeUsed = prev.shop.upgradeUsed;
       nextShop.removeUsed = prev.shop.removeUsed;
       nextShop.lastRewardBreakdown = prev.shop.lastRewardBreakdown;
       return {
         ...prev,
+        rngStep: rng.getStep(),
         gold: prev.gold - prev.shop.rerollCost,
         shop: nextShop,
       };
@@ -371,6 +423,7 @@ export function App() {
   const handleEnterEndless = () => {
     soundEngine.playHomeRun();
     setRun((prev) => {
+      const rng = createSeededRng(prev.seed, prev.rngStep);
       const nextRun: RunState = {
         ...prev,
         endlessMode: true,
@@ -379,7 +432,8 @@ export function App() {
         screen: 'shop',
         match: null,
       };
-      nextRun.shop = generateShopItems(nextRun, 2);
+      nextRun.shop = generateShopItems(nextRun, 2, rng.next);
+      nextRun.rngStep = rng.getStep();
       return nextRun;
     });
   };
@@ -389,9 +443,12 @@ export function App() {
       <TitleScreen
         theme={run.theme}
         inningLength={run.inningLength}
-        hasSavedRun={hasSavedRun}
+        seedInput={seedInput}
+        hasSavedRun={savedMeta.exists}
+        savedSeed={savedMeta.seed}
         onChangeTheme={(theme: ThemeId) => setRun((p) => ({ ...p, theme }))}
         onChangeInningLength={(inningLength: InningLength) => setRun((p) => ({ ...p, inningLength }))}
+        onChangeSeedInput={setSeedInput}
         onStartNewRun={handleStartNewRun}
         onContinueRun={handleContinueRun}
       />
@@ -407,6 +464,7 @@ export function App() {
         onChangeTheme={(theme) => setRun((p) => ({ ...p, theme }))}
         onToggleSound={() => setRun((p) => ({ ...p, soundEnabled: !p.soundEnabled }))}
         onOpenRoster={() => setShowRosterModal(true)}
+        onReturnToTitle={handleReturnToTitle}
         onReorderModel={handleReorderModel}
         onSellModel={handleSellModel}
       />
@@ -461,42 +519,62 @@ export function App() {
             <p className="text-sm text-[var(--text-muted)]">
               {run.screen === 'victory'
                 ? '恭喜總管！你用小市場魔球數據打線擊敗了邪惡豪門星艦隊，締造數據王朝傳奇！'
-                : '這輪賽季結束了，整理一下球探報告，下次組出更狂的魔球連乘陣容吧！'}
+                : '這輪賽季結束了，你可以用相同種子重新挑戰一次，或回主畫面開啟全新賽季！'}
             </p>
-            <div className="grid grid-cols-3 gap-2 py-3 px-4 rounded bg-black/35 border border-white/10 font-mono">
+            <div className="grid grid-cols-4 gap-2 py-3 px-4 rounded bg-black/35 border border-white/10 font-mono">
               <div>
                 <div className="text-[10px] text-[var(--text-muted)]">賽季戰績</div>
-                <div className="text-lg font-black text-emerald-300">
+                <div className="text-base font-black text-emerald-300">
                   {run.wins}W-{run.losses}L
                 </div>
               </div>
               <div>
                 <div className="text-[10px] text-[var(--text-muted)]">最終階段</div>
-                <div className="text-lg font-black text-amber-300">第 {run.stage} 戰</div>
+                <div className="text-base font-black text-amber-300">第 {run.stage} 戰</div>
               </div>
               <div>
                 <div className="text-[10px] text-[var(--text-muted)]">魔球 WAR</div>
-                <div className="text-lg font-black text-sky-300">{run.warScore}</div>
+                <div className="text-base font-black text-sky-300">{run.warScore}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-[var(--text-muted)]">遊戲種子</div>
+                <div className="text-base font-black text-amber-200">{run.seed}</div>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <div className="flex flex-col gap-2 pt-2">
               {run.screen === 'victory' && (
                 <button
                   onClick={handleEnterEndless}
-                  className="sd-btn flex-1 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center justify-center gap-1.5"
+                  className="sd-btn w-full py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center justify-center gap-1.5"
                 >
                   <InfinityIcon className="w-4 h-4" />
                   進入無盡魔球賽季 (+15G)
                 </button>
               )}
-              <button
-                onClick={() => setRun((prev) => ({ ...createInitialTitleState(), theme: prev.theme, inningLength: prev.inningLength }))}
-                className="sd-btn flex-1 py-3 bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1.5"
-              >
-                <RotateCcw className="w-4 h-4" />
-                回到主選單重開一輪
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  onClick={handleReplaySameSeed}
+                  className="sd-btn flex-1 py-2.5 text-sm bg-emerald-600/90 hover:bg-emerald-500 text-white flex items-center justify-center gap-1.5"
+                >
+                  <Repeat className="w-4 h-4" />
+                  同種子重玩 ({run.seed})
+                </button>
+                <button
+                  onClick={() => {
+                    setSeedInput('');
+                    setRun((prev) => ({
+                      ...createInitialTitleState(),
+                      theme: prev.theme,
+                      inningLength: prev.inningLength,
+                    }));
+                  }}
+                  className="sd-btn flex-1 py-2.5 text-sm bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  回到主畫面
+                </button>
+              </div>
             </div>
           </div>
         </div>

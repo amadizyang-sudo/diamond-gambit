@@ -22,11 +22,12 @@ import {
 import { TACTIC_CARDS, TACTIC_MAP, getCardCost } from '../data/tactics';
 import { SABERMETRIC_MODELS } from '../data/models';
 import { ADVANCED_BATTERS, ADVANCED_PITCHERS, BASIC_BATTERS, BASIC_PITCHERS } from '../data/players';
+import { createSeededRng } from '../utils/rng';
 
-export function shuffle<T>(arr: T[]): T[] {
+export function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -71,14 +72,15 @@ export function createEmptyAbMods(): ActiveAtBatModifiers {
   };
 }
 
-function rollPitchType(fastballRate: number): PitchType {
-  return Math.random() * 100 < fastballRate ? 'fastball' : 'breaking';
+function rollPitchType(fastballRate: number, rand: () => number = Math.random): PitchType {
+  return rand() * 100 < fastballRate ? 'fastball' : 'breaking';
 }
 
 function drawCards(
   drawPile: TacticCardInstance[],
   discardPile: TacticCardInstance[],
-  count: number
+  count: number,
+  rand: () => number = Math.random
 ): { drawn: TacticCardInstance[]; drawPile: TacticCardInstance[]; discardPile: TacticCardInstance[] } {
   let dPile = [...drawPile];
   let disc = [...discardPile];
@@ -87,7 +89,7 @@ function drawCards(
   for (let i = 0; i < count; i++) {
     if (dPile.length === 0) {
       if (disc.length === 0) break;
-      dPile = shuffle(disc);
+      dPile = shuffle(disc, rand);
       disc = [];
     }
     const card = dPile.pop();
@@ -116,7 +118,11 @@ function hasBasesLoaded(bases: BaseRunners): boolean {
   return Boolean(bases.first && bases.second && bases.third);
 }
 
-export function initMatch(run: RunState, enemyTeam: EnemyTeam): MatchState {
+export function initMatch(
+  run: RunState,
+  enemyTeam: EnemyTeam,
+  rand: () => number = Math.random
+): MatchState {
   const playerPitchers: Pitcher[] = run.pitchers.map((p, idx) => ({
     ...p,
     currentStamina: p.sta,
@@ -135,8 +141,8 @@ export function initMatch(run: RunState, enemyTeam: EnemyTeam): MatchState {
   const hasExtraDraw = run.lineup.some((b) => b.passiveId === 'team_extra_draw');
   const drawCount = hasExtraDraw ? 5 : 4;
 
-  const shuffledDeck = shuffle(run.deck);
-  const { drawn, drawPile, discardPile } = drawCards(shuffledDeck, [], drawCount);
+  const shuffledDeck = shuffle(run.deck, rand);
+  const { drawn, drawPile, discardPile } = drawCards(shuffledDeck, [], drawCount, rand);
 
   const firstBatter = run.lineup[0];
   const activeEnemyPitcher = enemyPitchers[0];
@@ -179,8 +185,8 @@ export function initMatch(run: RunState, enemyTeam: EnemyTeam): MatchState {
     halfInningPowerBonus: 0,
     playerPitcherOutStreak: 0,
     cardsPlayedThisAb: 0,
-    enemyActualPitch: rollPitchType(activeEnemyPitcher.fastballRate),
-    enemyBatterWeakness: Math.random() < 0.5 ? 'fastball' : 'breaking',
+    enemyActualPitch: rollPitchType(activeEnemyPitcher.fastballRate, rand),
+    enemyBatterWeakness: rand() < 0.5 ? 'fastball' : 'breaking',
     pitchRevealed: firstBatter?.passiveId === 'always_reveal_pitch',
     abMods: createEmptyAbMods(),
     autoSim: false,
@@ -861,11 +867,15 @@ export function calculateClash(
 /**
  * 嘗試盜壘（進攻端）
  */
-function attemptSteal(bases: BaseRunners, bonusPct = 0): { bases: BaseRunners; success: boolean; logText: string } {
+function attemptSteal(
+  bases: BaseRunners,
+  bonusPct = 0,
+  rand: () => number = Math.random
+): { bases: BaseRunners; success: boolean; logText: string } {
   const b = { ...bases };
   if (b.second && !b.third) {
     const rate = Math.min(95, 45 + (b.second.spd - 50) * 0.7 + bonusPct);
-    const ok = Math.random() * 100 < rate;
+    const ok = rand() * 100 < rate;
     if (ok) {
       b.third = b.second;
       b.second = null;
@@ -877,7 +887,7 @@ function attemptSteal(bases: BaseRunners, bonusPct = 0): { bases: BaseRunners; s
   }
   if (b.first && !b.second) {
     const rate = Math.min(95, 55 + (b.first.spd - 50) * 0.75 + bonusPct);
-    const ok = Math.random() * 100 < rate;
+    const ok = rand() * 100 < rate;
     if (ok) {
       b.second = b.first;
       b.first = null;
@@ -897,6 +907,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
   const match = run.match;
   if (!match || match.finished) return run;
 
+  const rng = createSeededRng(run.seed, run.rngStep);
   const cardIdx = match.hand.findIndex((c) => c.uid === cardUid);
   if (cardIdx === -1) return run;
   const card = match.hand[cardIdx];
@@ -936,7 +947,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
       newEnergy += 1;
     }
     if (card.defId === 'T05' && countRunners(newBases) > 0) {
-      const res = attemptSteal(newBases, card.upgraded ? 20 : 0);
+      const res = attemptSteal(newBases, card.upgraded ? 20 : 0, rng.next);
       newBases = res.bases;
       if (!res.success && res.logText.includes('失敗')) {
         newOuts += 1;
@@ -950,7 +961,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
     }
     if (card.defId === 'T06') {
       newPitchRevealed = true;
-      const d = drawCards(newDraw, newDiscard, card.upgraded ? 2 : 1);
+      const d = drawCards(newDraw, newDiscard, card.upgraded ? 2 : 1, rng.next);
       newHand.push(...d.drawn);
       newDraw = d.drawPile;
       newDiscard = d.discardPile;
@@ -959,7 +970,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
       const count = newHand.length;
       newDiscard = [...newDiscard, ...newHand];
       newHand.length = 0;
-      const d = drawCards(newDraw, newDiscard, Math.max(2, count));
+      const d = drawCards(newDraw, newDiscard, Math.max(2, count), rng.next);
       newHand.push(...d.drawn);
       newDraw = d.drawPile;
       newDiscard = d.discardPile;
@@ -971,7 +982,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
     const p = newPitchers[match.activePlayerPitcherIdx];
     if (card.defId === 'T06') {
       newPitchRevealed = true;
-      const d = drawCards(newDraw, newDiscard, card.upgraded ? 2 : 1);
+      const d = drawCards(newDraw, newDiscard, card.upgraded ? 2 : 1, rng.next);
       newHand.push(...d.drawn);
       newDraw = d.drawPile;
       newDiscard = d.discardPile;
@@ -981,7 +992,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
     }
     if (card.defId === 'T12' && p) {
       p.currentStamina = Math.min(p.sta, (p.currentStamina ?? p.sta) + Math.round(p.sta * 0.25));
-      const d = drawCards(newDraw, newDiscard, 2);
+      const d = drawCards(newDraw, newDiscard, 2, rng.next);
       newHand.push(...d.drawn);
       newDraw = d.drawPile;
       newDiscard = d.discardPile;
@@ -997,6 +1008,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
 
   return {
     ...run,
+    rngStep: rng.getStep(),
     match: {
       ...match,
       hand: newHand,
@@ -1074,9 +1086,9 @@ export function switchPlayerPitcher(run: RunState, pitcherIdx: number): RunState
   };
 }
 
-function rollOutcomeFromProbs(probs: OutcomeProbabilities): AtBatOutcome {
+function rollOutcomeFromProbs(probs: OutcomeProbabilities, rand: () => number = Math.random): AtBatOutcome {
   const order: (keyof OutcomeProbabilities)[] = ['K', 'OUT', 'SF', 'SAC', 'BB', '1B', '2B', '3B', 'HR'];
-  const r = Math.random() * 100;
+  const r = rand() * 100;
   let acc = 0;
   for (const key of order) {
     acc += probs[key];
@@ -1094,7 +1106,8 @@ function advanceBases(
   outcome: AtBatOutcome,
   outs: number,
   extraBaseOnHit: boolean,
-  ninjaSqueeze = false
+  ninjaSqueeze = false,
+  rand: () => number = Math.random
 ): { newBases: BaseRunners; runsScored: number; outsAdded: number } {
   const b: BaseRunners = { ...bases };
   let runs = 0;
@@ -1173,7 +1186,7 @@ function advanceBases(
         if (bonus > 0) {
           runs += 1;
           b.first = null;
-        } else if (b.first.spd >= 75 && Math.random() < 0.5) {
+        } else if (b.first.spd >= 75 && rand() < 0.5) {
           b.third = b.first;
           b.first = null;
         } else {
@@ -1258,6 +1271,7 @@ export function resolveAtBat(
   const match = run.match;
   if (!match || match.finished) return run;
 
+  const rng = createSeededRng(run.seed, run.rngStep);
   const isOff = match.isPlayerOffense;
   const lineups = run.lineup.map((b) => ({ ...b }));
   const batter = isOff
@@ -1283,12 +1297,12 @@ export function resolveAtBat(
   }
 
   const calc = calculateClash(run, forcedRevealMatch, null, approach);
-  let outcome = rollOutcomeFromProbs(calc.probs);
+  let outcome = rollOutcomeFromProbs(calc.probs, rng.next);
 
   // 飛球革命 M02：1B 有 40% 升級為 2B
   const hasM02 = run.models.some((m) => m.id === 'M02');
   let bonusText = '';
-  if (isOff && hasM02 && outcome === '1B' && Math.random() < 0.4) {
+  if (isOff && hasM02 && outcome === '1B' && rng.next() < 0.4) {
     outcome = '2B';
     bonusText = '（飛球革命升級 2B！）';
   }
@@ -1306,7 +1320,7 @@ export function resolveAtBat(
       if (activePitcher.passiveId === 'dp_king') dpRate = Math.max(dpRate, 0.75);
       if (run.models.some((m) => m.id === 'M11')) dpRate += 0.4;
     }
-    if (Math.random() < Math.min(0.92, dpRate)) {
+    if (rng.next() < Math.min(0.92, dpRate)) {
       outcome = 'DP';
     }
   }
@@ -1318,7 +1332,8 @@ export function resolveAtBat(
     outcome,
     match.outs,
     isOff && match.abMods.extraBaseOnHit,
-    ninjaSqueeze
+    ninjaSqueeze,
+    rng.next
   );
 
   let newBases = adv.newBases;
@@ -1375,18 +1390,18 @@ export function resolveAtBat(
         newNextPower += 40;
       }
       if (batter.passiveId === 'hit_draw_steal' && outcome !== 'BB') {
-        const d = drawCards(newDraw, newDiscard, 1);
+        const d = drawCards(newDraw, newDiscard, 1, rng.next);
         newHand.push(...d.drawn);
         newDraw = d.drawPile;
         newDiscard = d.discardPile;
-        const st = attemptSteal(newBases, 10);
+        const st = attemptSteal(newBases, 10, rng.next);
         if (st.success) {
           newBases = st.bases;
           bonusText += ' +盜壘成功';
         }
       }
       if (run.models.some((m) => m.id === 'M08') && (outcome === 'BB' || outcome === '1B')) {
-        const st = attemptSteal(newBases, 10);
+        const st = attemptSteal(newBases, 10, rng.next);
         if (st.success) {
           newBases = st.bases;
           bonusText += '（小球自動盜壘！）';
@@ -1410,7 +1425,7 @@ export function resolveAtBat(
         newEnergy += 1;
       }
       if (match.abMods.drawOnBB || run.models.some((m) => m.id === 'M12')) {
-        const d = drawCards(newDraw, newDiscard, 1);
+        const d = drawCards(newDraw, newDiscard, 1, rng.next);
         newHand.push(...d.drawn);
         newDraw = d.drawPile;
         newDiscard = d.discardPile;
@@ -1441,7 +1456,7 @@ export function resolveAtBat(
       if (run.models.some((m) => m.id === 'M19')) {
         newEnergy += 1;
         newNextPower += 30;
-        const d = drawCards(newDraw, newDiscard, 1);
+        const d = drawCards(newDraw, newDiscard, 1, rng.next);
         newHand.push(...d.drawn);
         newDraw = d.drawPile;
         newDiscard = d.discardPile;
@@ -1456,7 +1471,7 @@ export function resolveAtBat(
 
     if (outcome === 'SAC') {
       if (batter.passiveId === 'bunt_master') {
-        const d = drawCards(newDraw, newDiscard, 1);
+        const d = drawCards(newDraw, newDiscard, 1, rng.next);
         newHand.push(...d.drawn);
         newDraw = d.drawPile;
         newDiscard = d.discardPile;
@@ -1475,7 +1490,7 @@ export function resolveAtBat(
 
     // 盜壘之王 A14：若在壘上則下個打席開始前自動嘗試盜壘
     const autoStealRunner = [newBases.second, newBases.first].find((r) => r?.passiveId === 'auto_steal_king');
-    if (autoStealRunner && newOuts < 3 && Math.random() < 0.85) {
+    if (autoStealRunner && newOuts < 3 && rng.next() < 0.85) {
       if (newBases.first?.passiveId === 'auto_steal_king' && !newBases.second) {
         newBases.second = newBases.first;
         newBases.first = null;
@@ -1556,7 +1571,7 @@ export function resolveAtBat(
       newOuts < 3 &&
       newBases.first &&
       !newBases.second &&
-      Math.random() < 0.5
+      rng.next() < 0.5
     ) {
       newBases.second = newBases.first;
       newBases.first = null;
@@ -1765,7 +1780,7 @@ export function resolveAtBat(
       const hasExtraDraw = lineups.some((b) => b.passiveId === 'team_extra_draw');
       const drawCount = hasExtraDraw ? 5 : 4;
       newDiscard = [...newDiscard, ...newHand];
-      const drawnRes = drawCards(newDraw, newDiscard, drawCount);
+      const drawnRes = drawCards(newDraw, newDiscard, drawCount, rng.next);
       newHand = drawnRes.drawn;
       newDraw = drawnRes.drawPile;
       newDiscard = drawnRes.discardPile;
@@ -1810,8 +1825,8 @@ export function resolveAtBat(
     enemyRunsSinceRetaliation: newEnemyRunsRetal,
     enemyRetaliationActive: newEnemyRetalActive,
     cardsPlayedThisAb: 0,
-    enemyActualPitch: rollPitchType(nextEnemyPitcher.fastballRate),
-    enemyBatterWeakness: Math.random() < 0.5 ? 'fastball' : 'breaking',
+    enemyActualPitch: rollPitchType(nextEnemyPitcher.fastballRate, rng.next),
+    enemyBatterWeakness: rng.next() < 0.5 ? 'fastball' : 'breaking',
     pitchRevealed: nextIsOff && nextBatter.passiveId === 'always_reveal_pitch',
     abMods: createEmptyAbMods(),
     autoSim: nextAutoSim,
@@ -1840,6 +1855,7 @@ export function resolveAtBat(
 
   return {
     ...run,
+    rngStep: rng.getStep(),
     gold: newGold,
     lineup: lineups,
     match: updatedMatch,
@@ -1859,9 +1875,13 @@ export function getTeamTotalCost(lineup: Batter[], pitchers: Pitcher[]): number 
 /**
  * 產生賽後商店（2 數據模型 + 4 球員【3 打者涵蓋不同守位 + 1 投手】+ 2 雙面戰術卡）
  */
-export function generateShopItems(run: RunState, rerollCost = 2): ShopState {
+export function generateShopItems(
+  run: RunState,
+  rerollCost = 2,
+  rand: () => number = Math.random
+): ShopState {
   const ownedModelIds = new Set(run.models.map((m) => m.id));
-  const availableModels = shuffle(SABERMETRIC_MODELS.filter((m) => !ownedModelIds.has(m.id)));
+  const availableModels = shuffle(SABERMETRIC_MODELS.filter((m) => !ownedModelIds.has(m.id)), rand);
   const shopModels = availableModels.slice(0, 2).map((m) => ({ ...m }));
 
   const ownedBatterIds = new Set(run.lineup.map((b) => b.id));
@@ -1875,9 +1895,9 @@ export function generateShopItems(run: RunState, rerollCost = 2): ShopState {
   ].filter((b) => !ownedBatterIds.has(b.id));
 
   // 優先挑選 3 位涵蓋不同守備位置（C / IF / OF）的打者！
-  const cPool = shuffle(batterPool.filter((b) => b.position === 'C'));
-  const ifPool = shuffle(batterPool.filter((b) => b.position === 'IF'));
-  const ofPool = shuffle(batterPool.filter((b) => b.position === 'OF'));
+  const cPool = shuffle(batterPool.filter((b) => b.position === 'C'), rand);
+  const ifPool = shuffle(batterPool.filter((b) => b.position === 'IF'), rand);
+  const ofPool = shuffle(batterPool.filter((b) => b.position === 'OF'), rand);
 
   const pickedBatters: Batter[] = [];
   const seenIds = new Set<string>();
@@ -1892,7 +1912,7 @@ export function generateShopItems(run: RunState, rerollCost = 2): ShopState {
   tryPick(ifPool);
   tryPick(ofPool);
   // 若有缺額從剩餘池補滿 3 人
-  const restPool = shuffle(batterPool);
+  const restPool = shuffle(batterPool, rand);
   while (pickedBatters.length < 3 && restPool.length > 0) {
     const next = restPool.pop()!;
     if (!seenIds.has(next.id)) {
@@ -1904,11 +1924,12 @@ export function generateShopItems(run: RunState, rerollCost = 2): ShopState {
   const pitcherPool = shuffle(
     [...ADVANCED_PITCHERS, ...ADVANCED_PITCHERS, ...BASIC_PITCHERS].filter(
       (p) => !ownedPitcherIds.has(p.id)
-    )
+    ),
+    rand
   );
   const pickedPitcher = pitcherPool[0] ? { ...pitcherPool[0] } : null;
 
-  const pickedTactics = shuffle(TACTIC_CARDS).slice(0, 2);
+  const pickedTactics = shuffle(TACTIC_CARDS, rand).slice(0, 2);
 
   return {
     models: shopModels,
@@ -2002,9 +2023,11 @@ export function finishMatchAndProceed(run: RunState): RunState {
     screen: 'shop',
   };
 
-  const shop = generateShopItems(nextRun, 2);
+  const shopRng = createSeededRng(nextRun.seed, nextRun.rngStep);
+  const shop = generateShopItems(nextRun, 2, shopRng.next);
   shop.lastRewardBreakdown = { base, runDiff, warBonus, interest, extraGold, total };
   nextRun.shop = shop;
+  nextRun.rngStep = shopRng.getStep();
 
   return nextRun;
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { ClashCalculation, OutcomeProbabilities } from '../types/game';
-import { Sparkles, Flame, Shield } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 interface ProbabilityBarProps {
   current: ClashCalculation;
@@ -8,22 +8,138 @@ interface ProbabilityBarProps {
   isPlayerOffense: boolean;
 }
 
-interface SegmentMeta {
+/** 球棒自訂 SVG 圖示 */
+const BaseballBatIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M18.6 3.4a2.4 2.4 0 0 1 2 4.1l-9.2 9.2-3.5 1.8-1.4-1.4 1.8-3.5 9.2-9.2a2.4 2.4 0 0 1 1.1-1z" fill="currentColor" fillOpacity="0.25" />
+    <path d="M7.9 18.5 5 21.4" />
+    <circle cx="4.3" cy="21.7" r="1.2" fill="currentColor" />
+  </svg>
+);
+
+/** 棒球手套自訂 SVG 圖示 */
+const BaseballGloveIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path
+      d="M7 18.5c-2.2-1.8-3-4.6-2.5-7.6.4-2.3 1.7-4.5 3.6-5.5 1-.5 2.2-.2 2.8.8.7-1.1 2.2-1.5 3.4-.9 1.1.5 1.7 1.6 1.7 2.8 1.2-.5 2.7.1 3.1 1.4.6 1.9.3 4.8-1.1 7-1.4 2.2-3.7 3.5-6.4 3.5-1.8 0-3.4-.5-4.6-1.5Z"
+      fill="currentColor"
+      fillOpacity="0.22"
+    />
+    <circle cx="11.5" cy="13" r="2.3" />
+    <path d="M9 19.5h6" />
+  </svg>
+);
+
+interface OutcomeMeta {
   key: keyof OutcomeProbabilities;
+  short: string;
   label: string;
-  color: string;
+  group: 'out' | 'sac' | 'hit';
+  barColor: string;
+  tileBorder: string;
+  textColor: string;
 }
 
-const SEGMENTS: SegmentMeta[] = [
-  { key: 'K', label: 'K 三振', color: 'bg-rose-700 text-white' },
-  { key: 'OUT', label: 'OUT 出局', color: 'bg-slate-600 text-slate-100' },
-  { key: 'SF', label: 'SF 高飛犧牲', color: 'bg-teal-500 text-slate-950' },
-  { key: 'SAC', label: 'SAC 犧牲觸擊', color: 'bg-cyan-400 text-slate-950' },
-  { key: 'BB', label: 'BB 保送', color: 'bg-sky-500 text-white' },
-  { key: '1B', label: '1B 一安', color: 'bg-emerald-500 text-slate-950' },
-  { key: '2B', label: '2B 二安', color: 'bg-lime-400 text-slate-950' },
-  { key: '3B', label: '3B 三安', color: 'bg-amber-400 text-slate-950' },
-  { key: 'HR', label: 'HR 全壘打', color: 'bg-gradient-to-r from-orange-500 to-yellow-400 text-slate-950' },
+const OUTCOMES: OutcomeMeta[] = [
+  {
+    key: 'K',
+    short: 'K',
+    label: '三振',
+    group: 'out',
+    barColor: 'bg-rose-600',
+    tileBorder: 'border-rose-500/45 bg-rose-950/35',
+    textColor: 'text-rose-300',
+  },
+  {
+    key: 'OUT',
+    short: 'OUT',
+    label: '出局',
+    group: 'out',
+    barColor: 'bg-slate-500',
+    tileBorder: 'border-slate-500/45 bg-slate-900/45',
+    textColor: 'text-slate-300',
+  },
+  {
+    key: 'SF',
+    short: 'SF',
+    label: '高飛犧牲',
+    group: 'sac',
+    barColor: 'bg-teal-400',
+    tileBorder: 'border-teal-400/60 bg-teal-950/45',
+    textColor: 'text-teal-300',
+  },
+  {
+    key: 'SAC',
+    short: 'SAC',
+    label: '犧牲觸擊',
+    group: 'sac',
+    barColor: 'bg-cyan-400',
+    tileBorder: 'border-cyan-400/60 bg-cyan-950/45',
+    textColor: 'text-cyan-300',
+  },
+  {
+    key: 'BB',
+    short: 'BB',
+    label: '保送',
+    group: 'hit',
+    barColor: 'bg-sky-500',
+    tileBorder: 'border-sky-400/50 bg-sky-950/40',
+    textColor: 'text-sky-300',
+  },
+  {
+    key: '1B',
+    short: '1B',
+    label: '一壘安',
+    group: 'hit',
+    barColor: 'bg-emerald-500',
+    tileBorder: 'border-emerald-400/50 bg-emerald-950/40',
+    textColor: 'text-emerald-300',
+  },
+  {
+    key: '2B',
+    short: '2B',
+    label: '二壘安',
+    group: 'hit',
+    barColor: 'bg-lime-400',
+    tileBorder: 'border-lime-400/50 bg-lime-950/35',
+    textColor: 'text-lime-300',
+  },
+  {
+    key: '3B',
+    short: '3B',
+    label: '三壘安',
+    group: 'hit',
+    barColor: 'bg-amber-400',
+    tileBorder: 'border-amber-400/50 bg-amber-950/35',
+    textColor: 'text-amber-300',
+  },
+  {
+    key: 'HR',
+    short: 'HR',
+    label: '全壘打',
+    group: 'hit',
+    barColor: 'bg-gradient-to-r from-orange-500 to-yellow-400',
+    tileBorder: 'border-orange-400/65 bg-orange-950/45',
+    textColor: 'text-amber-300',
+  },
 ];
 
 export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
@@ -34,13 +150,32 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
   const active = preview ?? current;
   const isPreviewing = Boolean(preview);
 
+  // 宏觀陣營總計（一眼看懂上壘 vs 犧牲推進 vs 出局）
+  const outTotal = active.probs.K + active.probs.OUT;
+  const sacTotal = active.probs.SF + active.probs.SAC;
+  const onBaseTotal = active.probs.BB + active.probs['1B'] + active.probs['2B'] + active.probs['3B'] + active.probs.HR;
+  const xbhTotal = active.probs['2B'] + active.probs['3B'] + active.probs.HR;
+
+  // 我方視角淨優勢值（進攻局：進攻 - 防守；守備局：防守 - 進攻）
+  const playerAdvantage = isPlayerOffense ? active.delta : -active.delta;
+  const advantageLabel =
+    playerAdvantage > 0
+      ? `我方優勢 +${playerAdvantage}`
+      : playerAdvantage < 0
+      ? `我方劣勢 ${playerAdvantage}`
+      : '攻守持平 0';
+
+  const visibleOutcomes = OUTCOMES.filter(
+    (meta) => active.probs[meta.key] >= 0.5 || current.probs[meta.key] >= 0.5
+  );
+
   return (
     <div className="sd-panel px-3 py-2.5 flex flex-col gap-2">
-      {/* Power Clash Header */}
+      {/* Row 1: Power Clash Header (球棒圖示 vs 棒球手套圖示 + 中文優勢標籤) */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-orange-500/20 border border-orange-400/50">
-            <Flame className="w-3.5 h-3.5 text-orange-400" />
+            <BaseballBatIcon className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="text-orange-200 font-bold">
               {isPlayerOffense ? '我方進攻威力' : '敵方進攻威力'}
             </span>
@@ -57,7 +192,7 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
           <span className="font-black text-[var(--text-muted)]">VS</span>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/50">
-            <Shield className="w-3.5 h-3.5 text-sky-400" />
+            <BaseballGloveIcon className="w-4 h-4 text-sky-300 shrink-0" />
             <span className="text-sky-200 font-bold">
               {isPlayerOffense ? '敵方壓制防線' : '我方投球壓制'}
             </span>
@@ -71,27 +206,31 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
             </span>
           </div>
 
+          {/* Clear Advantage Pill (replaces cryptic Δ triangle!) */}
           <div
-            className={`px-2 py-0.5 rounded font-mono font-bold text-xs ${
-              (isPlayerOffense ? active.delta >= 0 : active.delta <= 0)
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+            className={`px-2.5 py-1 rounded font-mono font-bold text-xs border ${
+              playerAdvantage > 0
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                : playerAdvantage < 0
+                ? 'bg-rose-500/20 text-rose-300 border-rose-400/50'
+                : 'bg-white/10 text-slate-200 border-white/20'
             }`}
+            title="我方攻守威力淨差值（正值代表我方佔優，負值代表敵方佔優）"
           >
-            Δ {active.delta >= 0 ? `+${active.delta}` : active.delta}
+            {advantageLabel}
           </div>
         </div>
 
-        {/* Mode & Preview Badge */}
-        <div className="flex items-center gap-1.5">
+        {/* Mode & Trigger Badges */}
+        <div className="flex items-center gap-1.5 flex-wrap">
           {active.isBuntMode && (
             <span className="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-black text-[11px]">
-              ⚡ 戰術短打機率模式
+              ⚡ 戰術短打模式
             </span>
           )}
           {!active.isBuntMode && active.canSacFly && (
             <span className="px-2 py-0.5 rounded bg-teal-500/25 border border-teal-400 text-teal-200 font-bold text-[11px]">
-              高飛犧牲打 (SF) 啟用中
+              SF 高飛犧牲啟用
             </span>
           )}
           {isPreviewing && (
@@ -102,69 +241,110 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
         </div>
       </div>
 
-      {/* Stacked Live Probability Bar */}
-      <div className="w-full h-8 rounded overflow-hidden flex border border-white/25 bg-black/40 shadow-inner">
-        {SEGMENTS.map((seg) => {
-          const pct = active.probs[seg.key];
-          if (pct < 0.5) return null;
+      {/* Row 2: Macro 3-Zone Summary Bar (出局壓制 vs 犧牲推進 vs 上壘攻擊) */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between text-[11px] font-bold">
+          <span className="text-rose-300">
+            防守出局率 <b className="font-mono text-xs">{Math.round(outTotal)}%</b>
+          </span>
+          {sacTotal >= 1 && (
+            <span className="text-teal-300">
+              犧牲推進率 <b className="font-mono text-xs">{Math.round(sacTotal)}%</b>
+            </span>
+          )}
+          <span className="text-emerald-300">
+            上壘攻擊率 <b className="font-mono text-xs">{Math.round(onBaseTotal)}%</b>
+            {xbhTotal >= 1 && (
+              <span className="ml-1.5 text-amber-300 font-mono text-[10px]">
+                (長打/HR {Math.round(xbhTotal)}%)
+              </span>
+            )}
+          </span>
+        </div>
+
+        <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-black/50 border border-white/15">
+          <div
+            style={{ width: `${outTotal}%` }}
+            className="h-full bg-gradient-to-r from-rose-600 to-slate-500 transition-all duration-300"
+          />
+          {sacTotal > 0 && (
+            <div
+              style={{ width: `${sacTotal}%` }}
+              className="h-full bg-gradient-to-r from-teal-400 to-cyan-400 transition-all duration-300"
+            />
+          )}
+          <div
+            style={{ width: `${onBaseTotal}%` }}
+            className="h-full bg-gradient-to-r from-sky-500 via-emerald-500 to-amber-400 transition-all duration-300"
+          />
+        </div>
+      </div>
+
+      {/* Row 3: Clean Outcome Probability Tiles (Card-Grid Dashboard) */}
+      <div className="grid grid-cols-4 sm:grid-cols-7 lg:grid-cols-8 gap-1.5">
+        {visibleOutcomes.map((meta) => {
+          const val = active.probs[meta.key];
+          const baseVal = current.probs[meta.key];
+          const roundedVal = Math.round(val);
+          const diff = roundedVal - Math.round(baseVal);
+
           return (
             <div
-              key={seg.key}
-              style={{ width: `${pct}%` }}
-              className={`${seg.color} h-full flex items-center justify-center overflow-hidden transition-all duration-300 border-r border-black/25 last:border-r-0`}
-              title={`${seg.label}: ${pct.toFixed(1)}%`}
+              key={meta.key}
+              className={`px-2 py-1.5 rounded border flex flex-col justify-between gap-1 transition-all ${meta.tileBorder} ${
+                isPreviewing && diff !== 0 ? 'ring-1 ring-amber-300/70' : ''
+              }`}
             >
-              {pct >= 7 && (
-                <span className="text-[10px] sm:text-[11px] font-black whitespace-nowrap px-1 leading-none">
-                  {seg.key} {Math.round(pct)}%
+              <div className="flex items-center justify-between gap-1">
+                <span className={`text-[10px] font-black leading-none ${meta.textColor}`}>
+                  {meta.short}
                 </span>
-              )}
+                <span className="text-[10px] text-[var(--text-muted)] leading-none truncate">
+                  {meta.label}
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-1">
+                <span className="font-mono font-black text-sm leading-none text-white">
+                  {roundedVal}%
+                </span>
+                {isPreviewing && diff !== 0 && (
+                  <span
+                    className={`font-mono text-[10px] font-black leading-none ${
+                      diff > 0 ? 'text-emerald-300' : 'text-rose-300'
+                    }`}
+                  >
+                    {diff > 0 ? `+${diff}` : diff}
+                  </span>
+                )}
+              </div>
+
+              {/* Mini Fill Meter */}
+              <div className="w-full h-1.5 rounded-full bg-black/50 overflow-hidden">
+                <div
+                  style={{ width: `${Math.min(100, val)}%` }}
+                  className={`h-full transition-all duration-300 ${meta.barColor}`}
+                />
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Numeric Legend + Preview Delta Arrows */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {SEGMENTS.map((seg) => {
-            const val = active.probs[seg.key];
-            const baseVal = current.probs[seg.key];
-            if (val < 0.5 && baseVal < 0.5) return null;
-            const diff = Math.round(val) - Math.round(baseVal);
-            return (
-              <span key={seg.key} className="inline-flex items-center gap-1 font-mono">
-                <span className={`w-2 h-2 rounded-sm ${seg.color.split(' ')[0]}`} />
-                <span className="text-[var(--text-muted)]">{seg.label}</span>
-                <strong className="text-[var(--text-main)]">{Math.round(val)}%</strong>
-                {isPreviewing && diff !== 0 && (
-                  <span
-                    className={`text-[10px] font-bold ${
-                      diff > 0 ? 'text-emerald-300' : 'text-rose-300'
-                    }`}
-                  >
-                    ({diff > 0 ? `+${diff}` : diff}%)
-                  </span>
-                )}
-              </span>
-            );
-          })}
+      {/* Row 4: Active Trigger Chips */}
+      {active.triggers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+          <span className="text-[10px] text-[var(--text-muted)] mr-0.5">已觸發加成：</span>
+          {active.triggers.slice(0, 6).map((tr, i) => (
+            <span
+              key={`${tr.sourceId}_${i}`}
+              className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
+            >
+              {tr.sourceName}: {tr.label}
+            </span>
+          ))}
         </div>
-
-        {/* Active Trigger Chips */}
-        {active.triggers.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            {active.triggers.slice(0, 5).map((tr, i) => (
-              <span
-                key={`${tr.sourceId}_${i}`}
-                className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
-              >
-                {tr.sourceName}: {tr.label}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 };

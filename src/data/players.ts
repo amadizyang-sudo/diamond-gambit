@@ -713,10 +713,10 @@ export const ADVANCED_PITCHERS: Pitcher[] = [
   },
 ];
 
-function shuffle<T>(arr: T[]): T[] {
+function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -726,13 +726,15 @@ function shuffle<T>(arr: T[]): T[] {
  * 開局隨機分配（從 25 人基礎庫抽出：1C + 4IF + 3OF + 1DH = 9 打者，與 1SP + 2RP/CP = 3 投手）
  * 並內建防卡死保底（至少 1 名 EYE>=72、1 名 PWR>=72、1 名 SPD>=75）與建議棒次排序
  */
-export function generateRandomStarterRoster(): { lineup: Batter[]; pitchers: Pitcher[] } {
+export function generateRandomStarterRoster(
+  rand: () => number = Math.random
+): { lineup: Batter[]; pitchers: Pitcher[] } {
   let chosenBatters: Batter[] = [];
 
   for (let attempt = 0; attempt < 30; attempt++) {
-    const catchers = shuffle(BASIC_BATTERS.filter((b) => b.position === 'C'));
-    const infielders = shuffle(BASIC_BATTERS.filter((b) => b.position === 'IF'));
-    const outfielders = shuffle(BASIC_BATTERS.filter((b) => b.position === 'OF'));
+    const catchers = shuffle(BASIC_BATTERS.filter((b) => b.position === 'C'), rand);
+    const infielders = shuffle(BASIC_BATTERS.filter((b) => b.position === 'IF'), rand);
+    const outfielders = shuffle(BASIC_BATTERS.filter((b) => b.position === 'OF'), rand);
 
     const cPick: Batter = { ...catchers[0], slotRole: 'C' as LineupSlotRole };
     const ifPicks: Batter[] = infielders
@@ -746,7 +748,7 @@ export function generateRandomStarterRoster(): { lineup: Batter[]; pitchers: Pit
       ...catchers.slice(1),
       ...infielders.slice(4),
       ...outfielders.slice(3),
-    ]);
+    ], rand);
     const dhPick: Batter = { ...remainingPool[0], slotRole: 'DH' as LineupSlotRole };
 
     const candidate = [cPick, ...ifPicks, ...ofPicks, dhPick];
@@ -784,8 +786,8 @@ export function generateRandomStarterRoster(): { lineup: Batter[]; pitchers: Pit
   const orderedLineup = [bat1, bat2, bat3, bat4, bat5, ...rest, bat9];
 
   // 投手抽籤：1 SP + 2 RP/CP
-  const sps = shuffle(BASIC_PITCHERS.filter((p) => p.role === 'SP'));
-  const relievers = shuffle(BASIC_PITCHERS.filter((p) => p.role !== 'SP'));
+  const sps = shuffle(BASIC_PITCHERS.filter((p) => p.role === 'SP'), rand);
+  const relievers = shuffle(BASIC_PITCHERS.filter((p) => p.role !== 'SP'), rand);
   const pitchers: Pitcher[] = [
     { ...sps[0] },
     { ...relievers[0] },
