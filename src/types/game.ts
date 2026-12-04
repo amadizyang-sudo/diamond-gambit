@@ -41,6 +41,8 @@ export interface Batter {
   passiveId: string;
   passiveDesc: string;
   isAdvanced?: boolean;
+  /** Whether this batter was converted to UT via the special training card */
+  convertedToUt?: boolean;
   /** Runtime slot role in lineup (C, IF, OF, or DH) */
   slotRole?: LineupSlotRole;
   /** Temporary bonus stats for current match */
@@ -390,6 +392,9 @@ export interface ShopState {
   rerollCost: number;
   upgradeUsed: boolean;
   removeUsed: boolean;
+  /** 25% 機率刷出的高稀有「工具人轉型特訓（UT 資格證）」是否出現於本輪商店 */
+  utTrainingAvailable?: boolean;
+  utTrainingUsed?: boolean;
   lastRewardBreakdown: {
     base: number;
     runDiff: number;

@@ -1,10 +1,23 @@
 import React, { useState } from 'react';
-import { Batter, Pitcher, RunState, SabermetricModel, TacticCardDef } from '../types/game';
+import {
+  Batter,
+  LineupSlotRole,
+  Pitcher,
+  RunState,
+  SabermetricModel,
+  TacticCardDef,
+} from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { ENEMY_MODELS, getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
-import { canBatterPlaySlot, resolveLineupSlotRole } from '../utils/positions';
+import {
+  canConvertToUt,
+  formatSlotBadge,
+  planBatterReplacement,
+  resolveLineupSlotRole,
+} from '../utils/positions';
+import { PositionSwapModal } from './PositionSwapModal';
 import {
   RefreshCw,
   Play,
@@ -19,6 +32,8 @@ import {
   Users,
   GripVertical,
   Wand2,
+  ArrowLeftRight,
+  Award,
 } from 'lucide-react';
 
 interface ShopViewProps {
@@ -29,7 +44,9 @@ interface ShopViewProps {
   onBuyTactic: (tactic: TacticCardDef) => void;
   onUpgradeCard: (cardUid: string) => void;
   onRemoveCard: (cardUid: string) => void;
+  onConvertBatterToUt: (batterIdx: number) => void;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onChangeSlotRole: (batterIndex: number, targetRole: LineupSlotRole) => void;
   onAutoArrangeLineup: (style: LineupStyle) => void;
   onRerollShop: () => void;
   onNextMatch: () => void;
@@ -53,7 +70,9 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onBuyTactic,
   onUpgradeCard,
   onRemoveCard,
+  onConvertBatterToUt,
   onReorderBatter,
+  onChangeSlotRole,
   onAutoArrangeLineup,
   onRerollShop,
   onNextMatch,
@@ -62,15 +81,24 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [activeTab, setActiveTab] = useState<ShopTab>('freeAgents');
   const [pendingBatter, setPendingBatter] = useState<Batter | null>(null);
   const [pendingPitcher, setPendingPitcher] = useState<Pitcher | null>(null);
-  const [facilityMode, setFacilityMode] = useState<'upgrade' | 'remove' | null>(null);
+  const [facilityMode, setFacilityMode] = useState<'upgrade' | 'remove' | 'utConvert' | null>(null);
+  const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   const nextEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
   const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers);
   const reward = shop.lastRewardBreakdown;
+  const hasUtCardReady = Boolean(shop.utTrainingAvailable && !shop.utTrainingUsed);
+  const hasConvertibleBatter = run.lineup.some((b) => canConvertToUt(b));
 
-  const tabs: { id: ShopTab; label: string; badge: string; icon: React.ReactNode }[] = [
+  const tabs: {
+    id: ShopTab;
+    label: string;
+    badge: string;
+    icon: React.ReactNode;
+    highlight?: boolean;
+  }[] = [
     {
       id: 'freeAgents',
       label: '自由球員市場',
@@ -91,9 +119,10 @@ export const ShopView: React.FC<ShopViewProps> = ({
     },
     {
       id: 'facility',
-      label: '球團訓練設施',
-      badge: `${(shop.upgradeUsed ? 0 : 1) + (shop.removeUsed ? 0 : 1)}`,
+      label: hasUtCardReady ? '球團訓練設施 ★' : '球團訓練設施',
+      badge: `${(shop.upgradeUsed ? 0 : 1) + (shop.removeUsed ? 0 : 1) + (hasUtCardReady ? 1 : 0)}`,
       icon: <Wrench className="w-4 h-4" />,
+      highlight: hasUtCardReady,
     },
   ];
 
@@ -153,6 +182,8 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   className={`dg-btn flex-1 min-w-[130px] px-3 py-2 text-xs flex items-center justify-center gap-1.5 ${
                     isActive
                       ? 'bg-[var(--accent-primary)] text-slate-950 font-black shadow'
+                      : tab.highlight
+                      ? 'bg-cyan-950/60 border-cyan-400/70 text-cyan-200 ring-1 ring-cyan-400/50'
                       : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
                   }`}
                 >
@@ -435,6 +466,44 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   </p>
                 </button>
               </div>
+
+              {/* 25% 機率隨機刷出之高稀有特殊功能卡：工具人轉型特訓 */}
+              {shop.utTrainingAvailable ? (
+                <button
+                  disabled={Boolean(shop.utTrainingUsed) || run.gold < 6 || !hasConvertibleBatter}
+                  onClick={() => setFacilityMode('utConvert')}
+                  className="dg-btn w-full p-4 text-left bg-gradient-to-r from-cyan-950/75 via-teal-950/60 to-amber-950/45 border-cyan-400/70 text-cyan-100 flex flex-col gap-1.5 ring-1 ring-cyan-400/40"
+                >
+                  <div className="flex items-center justify-between w-full gap-2">
+                    <span className="font-black text-sm flex items-center gap-1.5 flex-wrap">
+                      <Award className="w-4 h-4 text-cyan-300" />
+                      <span>工具人轉型特訓（UT 資格證）</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-300/60 text-cyan-200 font-black">
+                        稀有功能卡
+                      </span>
+                    </span>
+                    <span className="font-mono font-black text-amber-300 shrink-0">
+                      {shop.utTrainingUsed
+                        ? '已使用'
+                        : !hasConvertibleBatter
+                        ? '無可轉職對象'
+                        : '6G'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-cyan-100/85 font-normal leading-relaxed">
+                    挑選 1 名 <strong className="text-white">IF 或 OF</strong> 打者進行多守位特訓，永久轉職為{' '}
+                    <strong className="text-cyan-300">UT★</strong>（可自由調度於 IF / OF / DH），保留原本被動，身價{' '}
+                    <strong className="text-amber-300">+1G</strong>（捕手 C 與純 DH 不可使用）。
+                  </p>
+                </button>
+              ) : (
+                <div className="p-2.5 rounded bg-black/25 border border-white/10 text-[11px] text-[var(--text-muted)] flex items-center gap-2">
+                  <Award className="w-3.5 h-3.5 text-cyan-400/70 shrink-0" />
+                  <span>
+                    本輪未刷出高稀有「工具人轉型特訓（UT 資格證）」（每次進入或球探刷新有 25% 機率出現）。
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -479,7 +548,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         {/* Right 5 Cols: Always-Visible Live Lineup (Drag-and-Drop!) & Pitching Staff */}
         <div className="lg:col-span-5 dg-panel p-3 flex flex-col gap-3">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
               <span className="text-sm font-black text-[var(--accent-primary)] flex items-center gap-1.5">
                 <Users className="w-4 h-4" />
                 目前打序陣容
@@ -505,6 +574,9 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   {myTeamCost}G
                 </span>
               </div>
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] mb-2">
+              拖曳列位排棒次・<span className="text-cyan-300 font-bold">點擊守位標籤</span>可自由調度守備位置
             </div>
 
             <div className="space-y-1.5">
@@ -556,9 +628,26 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       <span className="font-mono font-black text-xs text-amber-300 w-4 text-center shrink-0">
                         {idx + 1}
                       </span>
-                      <span className={`px-1.5 py-0.2 rounded border text-[10px] font-black shrink-0 ${POS_BADGE[role]}`}>
-                        {role}
-                      </span>
+                      <button
+                        type="button"
+                        draggable={false}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onDragStart={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSwapBatterIdx(idx);
+                        }}
+                        title="點擊調整守備位置"
+                        className={`px-1.5 py-0.2 rounded border text-[10px] font-black shrink-0 inline-flex items-center gap-0.5 cursor-pointer transition hover:brightness-125 hover:ring-1 hover:ring-cyan-300 ${
+                          POS_BADGE[role]
+                        } ${b.convertedToUt ? 'ring-1 ring-cyan-400/75' : ''}`}
+                      >
+                        <span>{formatSlotBadge(b, true)}</span>
+                        <ArrowLeftRight className="w-2.5 h-2.5 opacity-80" />
+                      </button>
                       <span className="font-bold text-xs text-white truncate max-w-[115px]">
                         {b.name}
                       </span>
@@ -625,7 +714,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </div>
 
-      {/* Modal: Replace Batter (Respecting C / IF / OF / UT / DH!) */}
+      {/* Modal: Replace Batter (Respecting C / IF / OF / UT / DH + Smart UT Auto-Shift!) */}
       {pendingBatter && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="dg-panel max-w-xl w-full p-4 space-y-3">
@@ -635,22 +724,24 @@ export const ShopView: React.FC<ShopViewProps> = ({
             <p className="text-xs text-[var(--text-muted)]">
               {pendingBatter.position === 'UT' ? (
                 <>
-                  工具人（<strong>UT</strong>）可替換 <strong>IF（內野）</strong>、<strong>OF（外野）</strong> 或 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+                  工具人（<strong>UT</strong>）可替換 <strong>IF</strong>、<strong>OF</strong> 或 <strong>DH</strong> 格位（並支援隊內自動補位），被替換的舊球員退回 +1G。
                 </>
               ) : pendingBatter.position === 'DH' ? (
                 <>
-                  指定打擊（<strong>DH</strong>）僅可替換 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+                  指定打擊（<strong>DH</strong>）須站 <strong>DH</strong> 格位；若陣中有隊友可自動補位其他防區亦會解鎖替換，被替換的舊球員退回 +1G。
                 </>
               ) : (
                 <>
-                  僅可替換同守備位置（<strong>{pendingBatter.position}</strong>）或 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+                  可替換同守位（<strong>{pendingBatter.position}</strong>）、<strong>DH</strong>，或能透過陣中 <strong>UT／DH 自動補位</strong> 的格位，被替換的舊球員退回 +1G。
                 </>
               )}
             </p>
             <div className="space-y-1.5 max-h-[55vh] overflow-y-auto">
               {run.lineup.map((existing, idx) => {
                 const role = resolveLineupSlotRole(existing);
-                const eligible = canBatterPlaySlot(pendingBatter.position, role);
+                const plan = planBatterReplacement(run.lineup, idx, pendingBatter);
+                const eligible = plan !== null;
+                const hasAutoShift = Boolean(plan && plan.changes.length > 0);
                 return (
                   <button
                     key={`${existing.id}_${idx}`}
@@ -659,25 +750,45 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       onBuyBatter(pendingBatter, idx);
                       setPendingBatter(null);
                     }}
-                    className={`dg-btn w-full p-2.5 text-left flex items-center justify-between text-xs ${
+                    className={`dg-btn w-full p-2.5 text-left flex flex-col gap-1 text-xs ${
                       eligible
-                        ? 'bg-emerald-950/60 border-emerald-400/60 hover:bg-emerald-900/70'
+                        ? hasAutoShift
+                          ? 'bg-cyan-950/55 border-cyan-400/60 hover:bg-cyan-900/65'
+                          : 'bg-emerald-950/60 border-emerald-400/60 hover:bg-emerald-900/70'
                         : 'bg-black/30 opacity-35'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
-                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_BADGE[role]}`}>
-                        {role === existing.position ? role : `${role} (${existing.position})`}
-                      </span>
-                      <span className="font-bold text-white">{existing.name}</span>
+                    <div className="flex items-center justify-between w-full gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${
+                            POS_BADGE[role]
+                          } ${existing.convertedToUt ? 'ring-1 ring-cyan-400/70' : ''}`}
+                        >
+                          {formatSlotBadge(existing)}
+                        </span>
+                        <span className="font-bold text-white truncate">{existing.name}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0">
+                        <span className="text-amber-300">C{existing.con}</span>
+                        <span className="text-sky-300">E{existing.eye}</span>
+                        <span className="text-rose-400">P{existing.pwr}</span>
+                        <span className="text-emerald-300">S{existing.spd}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 font-mono text-xs font-black">
-                      <span className="text-amber-300">C{existing.con}</span>
-                      <span className="text-sky-300">E{existing.eye}</span>
-                      <span className="text-rose-400">P{existing.pwr}</span>
-                      <span className="text-emerald-300">S{existing.spd}</span>
-                    </div>
+                    {hasAutoShift && plan && (
+                      <div className="text-[11px] text-cyan-200 flex items-center gap-1 flex-wrap pl-6">
+                        <ArrowLeftRight className="w-3 h-3 shrink-0" />
+                        <span>
+                          自動補位：
+                          {plan.changes
+                            .map((c) => `【${c.batterName}】${c.fromRole}→${c.toRole}`)
+                            .join('、')}
+                          （新打者站 <strong>{plan.targetRole}</strong>）
+                        </span>
+                      </div>
+                    )}
                   </button>
                 );
               })}
@@ -734,7 +845,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
       )}
 
       {/* Modal: Facility Upgrade or Remove Card */}
-      {facilityMode && (
+      {(facilityMode === 'upgrade' || facilityMode === 'remove') && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="dg-panel max-w-2xl w-full max-h-[80vh] flex flex-col overflow-hidden p-4 space-y-3">
             <h3 className="font-black text-base text-amber-300">
@@ -790,6 +901,89 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Modal: Facility Convert IF/OF Batter to UT★ (6G, +1G Cost) */}
+      {facilityMode === 'utConvert' && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="dg-panel max-w-xl w-full max-h-[82vh] flex flex-col overflow-hidden p-4 space-y-3">
+            <div>
+              <h3 className="font-black text-base text-cyan-300 flex items-center gap-1.5">
+                <Award className="w-4 h-4" />
+                工具人轉型特訓（6G）— 選擇 1 名 IF / OF 打者轉職為 UT★
+              </h3>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                轉職後永久可守 <strong className="text-white">IF / OF / DH</strong>、保留原被動技能、附上{' '}
+                <strong className="text-cyan-300">UT★</strong> 特殊標示，且身價{' '}
+                <strong className="text-amber-300">+1G</strong>。捕手 (C)、純 DH 與已是 UT 者不可轉職。
+              </p>
+            </div>
+            <div className="space-y-1.5 overflow-y-auto flex-1 pr-1">
+              {run.lineup.map((b, idx) => {
+                const role = resolveLineupSlotRole(b);
+                const eligible = canConvertToUt(b);
+                const reason =
+                  b.position === 'UT'
+                    ? '已是 UT 工具人'
+                    : b.position === 'C'
+                    ? '捕手專職不可轉職'
+                    : b.position === 'DH'
+                    ? '純 DH 不可轉職'
+                    : '';
+                return (
+                  <button
+                    key={`${b.id}_${idx}`}
+                    disabled={!eligible}
+                    onClick={() => {
+                      onConvertBatterToUt(idx);
+                      setFacilityMode(null);
+                    }}
+                    className={`dg-btn w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs ${
+                      eligible
+                        ? 'bg-cyan-950/55 border-cyan-400/60 hover:bg-cyan-900/65'
+                        : 'bg-black/30 opacity-40'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_BADGE[role]}`}>
+                          {formatSlotBadge(b)}
+                        </span>
+                        <span className="font-bold text-white">{b.name}</span>
+                        {eligible ? (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">
+                            {b.position} → UT★ • 身價 {b.cost}G→{b.cost + 1}G
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-rose-300">{reason}</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                        {b.passiveDesc}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => setFacilityMode(null)}
+              className="dg-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      )}
+
+      {swapBatterIdx !== null && (
+        <PositionSwapModal
+          lineup={run.lineup}
+          batterIndex={swapBatterIdx}
+          onSelectRole={(targetRole) => onChangeSlotRole(swapBatterIdx, targetRole)}
+          onClose={() => setSwapBatterIdx(null)}
+        />
       )}
     </div>
   );

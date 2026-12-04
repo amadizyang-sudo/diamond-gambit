@@ -2219,6 +2219,8 @@ export function generateShopItems(
   const pickedPitcher = pitcherPool[0] ? { ...pitcherPool[0] } : null;
 
   const pickedTactics = shuffle(TACTIC_CARDS, rand).slice(0, 2);
+  // 25% 機率刷出高稀有「工具人轉型特訓（UT 資格證）」
+  const utTrainingAvailable = rand() < 0.25;
 
   return {
     models: shopModels,
@@ -2228,6 +2230,8 @@ export function generateShopItems(
     rerollCost,
     upgradeUsed: false,
     removeUsed: false,
+    utTrainingAvailable,
+    utTrainingUsed: false,
     lastRewardBreakdown: null,
   };
 }

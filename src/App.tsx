@@ -5,6 +5,7 @@ import {
   DefenseApproach,
   DifficultyId,
   InningLength,
+  LineupSlotRole,
   OffenseApproach,
   Pitcher,
   RosterTransaction,
@@ -28,7 +29,11 @@ import {
 } from './engine/gameEngine';
 import { createSeededRng, generateRandomSeed, normalizeSeed } from './utils/rng';
 import { generateAutoLineup, LineupStyle } from './utils/autoLineup';
-import { resolveLineupSlotRole } from './utils/positions';
+import {
+  canConvertToUt,
+  planBatterReplacement,
+  planSlotReassignment,
+} from './utils/positions';
 import { soundEngine } from './audio/soundEngine';
 import { TitleScreen } from './components/TitleScreen';
 import { TopBar } from './components/TopBar';
@@ -416,14 +421,42 @@ export function App() {
     }));
   };
 
+  const handleChangeSlotRole = (batterIdx: number, targetRole: LineupSlotRole) => {
+    setRun((prev) => {
+      const plan = planSlotReassignment(prev.lineup, batterIdx, targetRole);
+      if (!plan) return prev;
+      const nextLineup = prev.lineup.map((b, idx) => ({
+        ...b,
+        slotRole: plan.roles[idx],
+      }));
+      return {
+        ...prev,
+        lineup: nextLineup,
+      };
+    });
+    soundEngine.playCardFlip();
+  };
+
   const handleBuyBatter = (batter: Batter, replaceIdx: number) => {
     if (run.gold < batter.cost || !run.shop) return;
+    const plan = planBatterReplacement(run.lineup, replaceIdx, batter);
+    if (!plan) return;
     soundEngine.playGold();
     setRun((prev) => {
-      const nextLineup = [...prev.lineup];
-      const oldBatter = nextLineup[replaceIdx];
-      const slotRole = resolveLineupSlotRole(oldBatter);
-      nextLineup[replaceIdx] = { ...batter, slotRole };
+      const livePlan = planBatterReplacement(prev.lineup, replaceIdx, batter);
+      if (!livePlan) return prev;
+      const oldBatter = prev.lineup[replaceIdx];
+      const nextLineup = prev.lineup.map((b, idx) =>
+        idx === replaceIdx
+          ? { ...batter, slotRole: livePlan.roles[idx] }
+          : { ...b, slotRole: livePlan.roles[idx] }
+      );
+      const shiftNote =
+        livePlan.changes.length > 0
+          ? `（自動補位：${livePlan.changes
+              .map((c) => `${c.batterName} ${c.fromRole}→${c.toRole}`)
+              .join('、')}）`
+          : '';
       return {
         ...prev,
         gold: prev.gold - batter.cost + 1,
@@ -433,7 +466,7 @@ export function App() {
           makeTx(
             prev.stage,
             'batter',
-            `簽下打者 [${batter.position}]【${batter.name}】（${batter.cost}G），替換第 ${replaceIdx + 1} 棒【${oldBatter.name}】`
+            `簽下打者 [${batter.position}]【${batter.name}】（${batter.cost}G，站位 ${livePlan.targetRole}），替換第 ${replaceIdx + 1} 棒【${oldBatter.name}】${shiftNote}`
           ),
         ],
         shop: prev.shop
@@ -500,6 +533,51 @@ export function App() {
       deck: prev.deck.filter((c) => c.uid !== cardUid),
       shop: prev.shop ? { ...prev.shop, removeUsed: true } : null,
     }));
+  };
+
+  const handleConvertBatterToUt = (batterIdx: number) => {
+    if (
+      run.gold < 6 ||
+      !run.shop ||
+      !run.shop.utTrainingAvailable ||
+      run.shop.utTrainingUsed
+    ) {
+      return;
+    }
+    const target = run.lineup[batterIdx];
+    if (!target || !canConvertToUt(target)) return;
+    soundEngine.playMultiplierChime(4);
+    setRun((prev) => {
+      if (!prev.shop || !prev.shop.utTrainingAvailable || prev.shop.utTrainingUsed) return prev;
+      const curr = prev.lineup[batterIdx];
+      if (!curr || !canConvertToUt(curr)) return prev;
+      const oldPos = curr.position;
+      const nextCost = curr.cost + 1;
+      const nextLineup = prev.lineup.map((b, idx) =>
+        idx === batterIdx
+          ? {
+              ...b,
+              position: 'UT' as const,
+              cost: nextCost,
+              convertedToUt: true,
+            }
+          : b
+      );
+      return {
+        ...prev,
+        gold: prev.gold - 6,
+        lineup: nextLineup,
+        rosterTransactions: [
+          ...prev.rosterTransactions,
+          makeTx(
+            prev.stage,
+            'batter',
+            `工具人轉型特訓：【${curr.name}】由 ${oldPos} 轉職為 UT★（可守 IF/OF/DH，身價 ${curr.cost}G→${nextCost}G）`
+          ),
+        ],
+        shop: { ...prev.shop, utTrainingUsed: true },
+      };
+    });
   };
 
   const handleRerollShop = () => {
@@ -585,6 +663,7 @@ export function App() {
           run={run}
           onRedraft={handleRedraft}
           onReorderBatter={handleReorderBatter}
+          onChangeSlotRole={handleChangeSlotRole}
           onAutoArrangeLineup={handleAutoArrangeLineup}
           onStartMatch={handleStartMatch}
         />
@@ -611,7 +690,9 @@ export function App() {
           onBuyTactic={handleBuyTactic}
           onUpgradeCard={handleUpgradeCard}
           onRemoveCard={handleRemoveCard}
+          onConvertBatterToUt={handleConvertBatterToUt}
           onReorderBatter={handleReorderBatter}
+          onChangeSlotRole={handleChangeSlotRole}
           onAutoArrangeLineup={handleAutoArrangeLineup}
           onRerollShop={handleRerollShop}
           onNextMatch={handleStartMatch}
@@ -655,6 +736,7 @@ export function App() {
           run={run}
           canReorder={run.screen === 'draft' || run.screen === 'shop'}
           onReorderBatter={handleReorderBatter}
+          onChangeSlotRole={handleChangeSlotRole}
           onAutoArrangeLineup={handleAutoArrangeLineup}
           onClose={() => setShowRosterModal(false)}
         />

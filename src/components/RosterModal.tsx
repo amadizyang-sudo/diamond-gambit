@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { RunState } from '../types/game';
+import { LineupSlotRole, RunState } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { LineupStyle } from '../utils/autoLineup';
-import { resolveLineupSlotRole } from '../utils/positions';
-import { X, GripVertical, Wand2 } from 'lucide-react';
+import { formatSlotBadge, resolveLineupSlotRole } from '../utils/positions';
+import { PositionSwapModal } from './PositionSwapModal';
+import { X, GripVertical, Wand2, ArrowLeftRight } from 'lucide-react';
 
 interface RosterModalProps {
   run: RunState;
   canReorder: boolean;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onChangeSlotRole: (batterIndex: number, targetRole: LineupSlotRole) => void;
   onAutoArrangeLineup: (style: LineupStyle) => void;
   onClose: () => void;
 }
@@ -25,12 +27,14 @@ export const RosterModal: React.FC<RosterModalProps> = ({
   run,
   canReorder,
   onReorderBatter,
+  onChangeSlotRole,
   onAutoArrangeLineup,
   onClose,
 }) => {
   const [tab, setTab] = useState<'lineup' | 'pitchers' | 'deck'>('lineup');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -65,7 +69,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)] mb-2">
                 <span>
                   編制：1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)。
-                  {canReorder ? '可直接拖曳或使用快速排棒。' : '比賽進行中僅供檢視。'}
+                  {canReorder ? '拖曳調整棒次，點擊守位標籤可調度守位。' : '比賽進行中僅供檢視。'}
                 </span>
                 {canReorder && (
                   <div className="flex items-center gap-1.5">
@@ -138,9 +142,36 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                       <span className="font-mono font-black text-amber-300 w-5 text-center">
                         #{idx + 1}
                       </span>
-                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_STYLE[role]}`}>
-                        {role === b.position ? role : `${role}(${b.position})`}
-                      </span>
+                      {canReorder ? (
+                        <button
+                          type="button"
+                          draggable={false}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onDragStart={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSwapBatterIdx(idx);
+                          }}
+                          title="點擊調整守備位置"
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 inline-flex items-center gap-1 cursor-pointer transition hover:brightness-125 hover:ring-1 hover:ring-cyan-300 ${
+                            POS_STYLE[role]
+                          } ${b.convertedToUt ? 'ring-1 ring-cyan-400/70' : ''}`}
+                        >
+                          <span>{formatSlotBadge(b, true)}</span>
+                          <ArrowLeftRight className="w-2.5 h-2.5 opacity-80" />
+                        </button>
+                      ) : (
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${
+                            POS_STYLE[role]
+                          } ${b.convertedToUt ? 'ring-1 ring-cyan-400/70' : ''}`}
+                        >
+                          {formatSlotBadge(b, true)}
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <div className="font-bold text-white">
                           {b.name} ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左打' : '右打'}) • {b.cost}G
@@ -228,6 +259,15 @@ export const RosterModal: React.FC<RosterModalProps> = ({
           )}
         </div>
       </div>
+
+      {canReorder && swapBatterIdx !== null && (
+        <PositionSwapModal
+          lineup={run.lineup}
+          batterIndex={swapBatterIdx}
+          onSelectRole={(targetRole) => onChangeSlotRole(swapBatterIdx, targetRole)}
+          onClose={() => setSwapBatterIdx(null)}
+        />
+      )}
     </div>
   );
 };

@@ -637,8 +637,12 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     <span className="font-mono font-bold w-3.5 text-center text-amber-300">
                       {idx + 1}
                     </span>
-                    <span className={`text-[9px] px-1 rounded border font-bold ${POS_BADGE[role]}`}>
-                      {role}
+                    <span
+                      className={`text-[9px] px-1 rounded border font-bold shrink-0 ${POS_BADGE[role]} ${
+                        b.convertedToUt ? 'ring-1 ring-cyan-400/70' : ''
+                      }`}
+                    >
+                      {b.convertedToUt ? `${role}★` : role}
                     </span>
                     <span className={`truncate ${isCurrent ? 'font-black text-amber-200' : ''}`}>
                       {b.name}

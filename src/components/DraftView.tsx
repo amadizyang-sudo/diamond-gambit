@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { RunState } from '../types/game';
+import { LineupSlotRole, RunState } from '../types/game';
 import { getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
-import { resolveLineupSlotRole } from '../utils/positions';
-import { Shuffle, GripVertical, Play, ShieldAlert, Wand2 } from 'lucide-react';
+import { formatSlotBadge, resolveLineupSlotRole } from '../utils/positions';
+import { PositionSwapModal } from './PositionSwapModal';
+import { Shuffle, GripVertical, Play, ShieldAlert, Wand2, ArrowLeftRight } from 'lucide-react';
 
 interface DraftViewProps {
   run: RunState;
   onRedraft: () => void;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
+  onChangeSlotRole: (batterIndex: number, targetRole: LineupSlotRole) => void;
   onAutoArrangeLineup: (style: LineupStyle) => void;
   onStartMatch: () => void;
 }
@@ -26,11 +28,13 @@ export const DraftView: React.FC<DraftViewProps> = ({
   run,
   onRedraft,
   onReorderBatter,
+  onChangeSlotRole,
   onAutoArrangeLineup,
   onStartMatch,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
 
   const firstEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
   const myCost = getTeamTotalCost(run.lineup, run.pitchers);
@@ -70,10 +74,10 @@ export const DraftView: React.FC<DraftViewProps> = ({
       <div className="dg-panel p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-black text-[var(--accent-primary)]">
-            開局隨機選秀報到室（25 人基礎球員庫）
+            開局隨機選秀報到室（基礎球員庫）
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            系統已隨機分配 <strong className="text-white">1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)</strong> 與 3 名投手。直接<strong className="text-amber-300">按住拖曳</strong>球員列位即可調整 1～9 棒打序！
+            系統已隨機分配 <strong className="text-white">1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)</strong> 與 3 名投手。<strong className="text-amber-300">拖曳列位</strong>調整 1～9 棒打序，<strong className="text-cyan-300">點擊守位標籤</strong>可自由調度守備位置！
           </p>
         </div>
 
@@ -158,9 +162,26 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     <span className="w-6 h-6 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono font-black flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
-                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black shrink-0 ${POS_STYLE[role]}`}>
-                      {role === b.position ? role : `${role} (${b.position})`}
-                    </span>
+                    <button
+                      type="button"
+                      draggable={false}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDragStart={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSwapBatterIdx(idx);
+                      }}
+                      title="點擊調整守備位置"
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-black shrink-0 inline-flex items-center gap-1 cursor-pointer transition hover:brightness-125 hover:ring-1 hover:ring-cyan-300 ${
+                        POS_STYLE[role]
+                      } ${b.convertedToUt ? 'ring-1 ring-cyan-400/70' : ''}`}
+                    >
+                      <span>{formatSlotBadge(b)}</span>
+                      <ArrowLeftRight className="w-2.5 h-2.5 opacity-80" />
+                    </button>
                     <div className="min-w-0">
                       <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
                         <span>{b.name}</span>
@@ -248,6 +269,15 @@ export const DraftView: React.FC<DraftViewProps> = ({
           </div>
         </div>
       </div>
+
+      {swapBatterIdx !== null && (
+        <PositionSwapModal
+          lineup={run.lineup}
+          batterIndex={swapBatterIdx}
+          onSelectRole={(targetRole) => onChangeSlotRole(swapBatterIdx, targetRole)}
+          onClose={() => setSwapBatterIdx(null)}
+        />
+      )}
     </div>
   );
 };
