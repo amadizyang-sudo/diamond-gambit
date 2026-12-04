@@ -3,6 +3,7 @@ import { RunState } from '../types/game';
 import { getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
+import { resolveLineupSlotRole } from '../utils/positions';
 import { Shuffle, GripVertical, Play, ShieldAlert, Wand2 } from 'lucide-react';
 
 interface DraftViewProps {
@@ -17,6 +18,7 @@ const POS_STYLE: Record<string, string> = {
   C: 'bg-purple-500/25 text-purple-200 border-purple-400/50',
   IF: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
   OF: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
+  UT: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50',
   DH: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
 };
 
@@ -65,7 +67,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
   return (
     <div className="flex flex-col gap-3 flex-1">
-      <div className="sd-panel p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="dg-panel p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-black text-[var(--accent-primary)]">
             開局隨機選秀報到室（25 人基礎球員庫）
@@ -79,7 +81,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
           <button
             onClick={onRedraft}
             disabled={run.redraftsLeft <= 0}
-            className="sd-btn px-3 py-2 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1.5"
+            className="dg-btn px-3 py-2 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1.5"
           >
             <Shuffle className="w-4 h-4 text-amber-400" />
             <span>重新隨機抽陣容（剩 {run.redraftsLeft} 次）</span>
@@ -87,7 +89,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
           <button
             onClick={onStartMatch}
-            className="sd-btn px-5 py-2 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center gap-1.5"
+            className="dg-btn px-5 py-2 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center gap-1.5"
           >
             <Play className="w-4 h-4 fill-slate-950" />
             開打第 1 戰！PLAY BALL
@@ -97,7 +99,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1">
         {/* Left: 9-Man Drag-and-Drop Batting Order */}
-        <div className="lg:col-span-8 sd-panel p-3 flex flex-col gap-2">
+        <div className="lg:col-span-8 dg-panel p-3 flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-black text-[var(--accent-primary)] flex items-center gap-1.5">
               <GripVertical className="w-4 h-4" />
@@ -106,7 +108,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 onClick={() => onAutoArrangeLineup('MODERN')}
-                className="sd-btn px-2.5 py-1 text-[11px] bg-amber-500/20 border-amber-400/60 text-amber-200 flex items-center gap-1"
+                className="dg-btn px-2.5 py-1 text-[11px] bg-amber-500/20 border-amber-400/60 text-amber-200 flex items-center gap-1"
                 title="現代數據流（2、4、1、3 優先＋左右交錯＋慢腳防塞車）"
               >
                 <Wand2 className="w-3.5 h-3.5" />
@@ -114,7 +116,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
               </button>
               <button
                 onClick={() => onAutoArrangeLineup('TRADITIONAL')}
-                className="sd-btn px-2.5 py-1 text-[11px] bg-emerald-500/20 border-emerald-400/60 text-emerald-200 flex items-center gap-1"
+                className="dg-btn px-2.5 py-1 text-[11px] bg-emerald-500/20 border-emerald-400/60 text-emerald-200 flex items-center gap-1"
                 title="傳統小球流（4、3、1、2 優先＋左右交錯＋慢腳防塞車）"
               >
                 <Wand2 className="w-3.5 h-3.5" />
@@ -128,7 +130,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
           <div className="space-y-1.5">
             {run.lineup.map((b, idx) => {
-              const role = b.slotRole ?? b.position;
+              const role = resolveLineupSlotRole(b);
               const isDragging = dragIndex === idx;
               const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
 
@@ -157,7 +159,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       {idx + 1}
                     </span>
                     <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black shrink-0 ${POS_STYLE[role]}`}>
-                      {role === 'DH' ? `DH (${b.position})` : role}
+                      {role === b.position ? role : `${role} (${b.position})`}
                     </span>
                     <div className="min-w-0">
                       <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
@@ -195,7 +197,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
 
         {/* Right: Pitching Staff & Match 1 Scout Report */}
         <div className="lg:col-span-4 flex flex-col gap-3">
-          <div className="sd-panel p-3 flex flex-col gap-2">
+          <div className="dg-panel p-3 flex flex-col gap-2">
             <span className="text-sm font-black text-sky-300">投手輪值與牛棚（1 先發 + 2 後援）</span>
             {run.pitchers.map((p) => (
               <div
@@ -228,7 +230,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
             ))}
           </div>
 
-          <div className="sd-panel p-3 space-y-2">
+          <div className="dg-panel p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-sm font-black text-rose-300">
               <ShieldAlert className="w-4 h-4" />
               首戰對手情蒐：{firstEnemy.name}

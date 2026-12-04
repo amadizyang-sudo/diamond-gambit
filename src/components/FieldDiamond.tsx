@@ -39,7 +39,7 @@ export const FieldDiamond: React.FC<FieldDiamondProps> = ({ match, activeBatter,
     : banner && ['K', 'OUT', 'DP'].includes(banner.outcome);
 
   return (
-    <div className="sd-panel relative overflow-hidden flex flex-col items-center justify-center min-h-[215px] p-2">
+    <div className="dg-panel relative overflow-hidden flex flex-col items-center justify-center min-h-[215px] p-2">
       {/* Grass / Outfield SVG Backdrop */}
       <svg
         viewBox="0 0 320 220"

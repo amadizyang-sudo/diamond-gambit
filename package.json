@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync-lists": "node scripts/sync-lists.mjs",
+    "check-data": "node scripts/sync-lists.mjs --check"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

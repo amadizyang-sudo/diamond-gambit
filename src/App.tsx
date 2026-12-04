@@ -28,6 +28,7 @@ import {
 } from './engine/gameEngine';
 import { createSeededRng, generateRandomSeed, normalizeSeed } from './utils/rng';
 import { generateAutoLineup, LineupStyle } from './utils/autoLineup';
+import { resolveLineupSlotRole } from './utils/positions';
 import { soundEngine } from './audio/soundEngine';
 import { TitleScreen } from './components/TitleScreen';
 import { TopBar } from './components/TopBar';
@@ -39,7 +40,6 @@ import { RunSummaryView } from './components/RunSummaryView';
 import { Copy, Check } from 'lucide-react';
 
 const SAVE_KEY = 'diamond_gambit_save_v1';
-const LEGACY_SAVE_KEY = 'saber_deck_save_v1';
 
 function makeTx(
   stage: number,
@@ -96,7 +96,7 @@ function createInitialTitleState(): RunState {
 
 function loadSavedRun(): RunState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RunState;
     if (parsed && parsed.lineup && parsed.lineup.length === 9) {
@@ -422,7 +422,7 @@ export function App() {
     setRun((prev) => {
       const nextLineup = [...prev.lineup];
       const oldBatter = nextLineup[replaceIdx];
-      const slotRole = oldBatter.slotRole ?? oldBatter.position;
+      const slotRole = resolveLineupSlotRole(oldBatter);
       nextLineup[replaceIdx] = { ...batter, slotRole };
       return {
         ...prev,
@@ -567,7 +567,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col p-2.5 pb-12 gap-2.5 max-w-[1440px] mx-auto sd-scanlines relative">
+    <div className="min-h-screen flex flex-col p-2.5 pb-12 gap-2.5 max-w-[1440px] mx-auto dg-scanlines relative">
       <TopBar
         run={run}
         triggeredModelIds={triggeredModelIds}

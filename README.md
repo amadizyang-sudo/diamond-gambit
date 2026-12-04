@@ -37,6 +37,17 @@ npm run build
 npm run preview
 ```
 
+### 用 Gemini 編輯名單與本機同步（0 Token 工作流）
+球員與數據模型的唯一資料來源為 `src/data/*.json`，由遊戲直接匯入：
+* `src/data/basic_players.json`：基礎隨機球員庫
+* `src/data/free_agents.json`：自由球員市場池
+* `src/data/sabermetric_models.json`：數據分析模型（小丑牌）
+
+用 Gemini 修改完並覆蓋對應的 JSON 檔後，執行以下指令即可驗證格式、檢查是否有未實作的新技能，並自動更新 `docs/lists/*.md`：
+```bash
+npm run sync-lists
+```
+
 ## 專案目錄結構
 
 ```text
@@ -44,9 +55,11 @@ diamond-gambit/
 ├── docs/
 │   ├── GDD.md                      # 完整遊戲設計規格書
 │   └── lists/
-│       ├── basic_players.md        # 25 人基礎球員名單（含 JSON 與 Gemini 修改範本）
-│       ├── free_agents.md          # 20 名自由球員名單（含 JSON 與 Gemini 修改範本）
-│       └── sabermetric_models.md   # 20 個數據分析模型名單（含 JSON 與 Gemini 修改範本）
+│       ├── basic_players.md        # 基礎球員名單（由 npm run sync-lists 自動同步）
+│       ├── free_agents.md          # 自由球員名單（由 npm run sync-lists 自動同步）
+│       └── sabermetric_models.md   # 數據分析模型名單（由 npm run sync-lists 自動同步）
+├── scripts/
+│   └── sync-lists.mjs              # JSON 防呆驗證與 docs/lists/*.md 自動同步腳本
 ├── src/
 │   ├── audio/
 │   │   └── soundEngine.ts          # Web Audio API 零素材合成音效
@@ -61,9 +74,12 @@ diamond-gambit/
 │   │   ├── TitleScreen.tsx         # 開局主畫面（局數、主題與遊戲種子碼）
 │   │   └── TopBar.tsx              # 雙層頂欄（戰績資金、5 格獨立模型列、回主畫面）
 │   ├── data/
+│   │   ├── basic_players.json      # 基本球員唯一資料來源（可直接編輯覆蓋）
+│   │   ├── free_agents.json        # 自由球員唯一資料來源（可直接編輯覆蓋）
+│   │   ├── sabermetric_models.json # 數據分析模型唯一資料來源（可直接編輯覆蓋）
 │   │   ├── enemies.ts              # 例行賽 6 隊 + 季後賽 3 大 Boss + 無盡模式
-│   │   ├── models.ts               # 20 個數據分析模型（小丑牌）
-│   │   ├── players.ts              # 25 人基礎庫 + 20 名多元自由球員池
+│   │   ├── models.ts               # 匯入 sabermetric_models.json
+│   │   ├── players.ts              # 匯入 basic_players.json 與 free_agents.json
 │   │   └── tactics.ts              # 16 張攻守雙面戰術卡與起始牌庫
 │   ├── engine/
 │   │   └── gameEngine.ts           # 核心連乘演算、真實分數平衡曲線、壘包推進與商店生成

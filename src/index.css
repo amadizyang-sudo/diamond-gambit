@@ -104,20 +104,20 @@ body {
 }
 
 /* Custom Theme Helper Classes */
-.sd-panel {
+.dg-panel {
   background-color: var(--bg-panel);
   border: var(--border-width) solid var(--border-main);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
 
-.sd-panel-alt {
+.dg-panel-alt {
   background-color: var(--bg-panel-alt);
   border: var(--border-width) solid var(--border-main);
   border-radius: var(--radius-card);
 }
 
-.sd-btn {
+.dg-btn {
   border-radius: var(--radius-btn);
   border: var(--border-width) solid var(--border-main);
   font-weight: 700;
@@ -125,21 +125,21 @@ body {
   cursor: pointer;
 }
 
-.sd-btn:hover:not(:disabled) {
+.dg-btn:hover:not(:disabled) {
   transform: translateY(-2px);
   filter: brightness(1.08);
 }
 
-.sd-btn:active:not(:disabled) {
+.dg-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
 
-.sd-btn:disabled {
+.dg-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.sd-font-display {
+.dg-font-display {
   font-family: var(--font-display);
 }
 
@@ -178,7 +178,7 @@ body {
 }
 
 /* Subtle scanline overlay for retro & statcast */
-[data-theme="retro"] .sd-scanlines {
+[data-theme="retro"] .dg-scanlines {
   background-image: repeating-linear-gradient(
     0deg,
     rgba(0, 0, 0, 0.08) 0px,
@@ -188,8 +188,8 @@ body {
   );
 }
 
-[data-theme="pixel"] .sd-panel,
-[data-theme="pixel"] .sd-btn {
+[data-theme="pixel"] .dg-panel,
+[data-theme="pixel"] .dg-btn {
   box-shadow: 4px 4px 0px #000000;
 }
 

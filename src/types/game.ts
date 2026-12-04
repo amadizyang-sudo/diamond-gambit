@@ -20,7 +20,7 @@ export interface EnemyActiveTactic {
 }
 
 export type Handedness = 'L' | 'R' | 'S'; // L=左, R=右, S=左右開弓
-export type FieldPosition = 'C' | 'IF' | 'OF';
+export type FieldPosition = 'C' | 'IF' | 'OF' | 'UT' | 'DH';
 export type LineupSlotRole = 'C' | 'IF' | 'OF' | 'DH';
 export type PitcherRole = 'SP' | 'RP' | 'CP';
 export type PitchType = 'fastball' | 'breaking';

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { RunState } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { LineupStyle } from '../utils/autoLineup';
+import { resolveLineupSlotRole } from '../utils/positions';
 import { X, GripVertical, Wand2 } from 'lucide-react';
 
 interface RosterModalProps {
@@ -16,6 +17,7 @@ const POS_STYLE: Record<string, string> = {
   C: 'bg-purple-500/25 text-purple-200 border-purple-400/50',
   IF: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
   OF: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
+  UT: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50',
   DH: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
 };
 
@@ -32,7 +34,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="sd-panel max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div className="dg-panel max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
         <div className="px-4 py-3 border-b border-white/15 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h3 className="font-black text-base text-[var(--accent-primary)]">球團陣容與牌庫檢視</h3>
@@ -41,7 +43,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={`sd-btn px-2.5 py-1 text-xs ${
+                  className={`dg-btn px-2.5 py-1 text-xs ${
                     tab === t
                       ? 'bg-[var(--accent-primary)] text-slate-950'
                       : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
@@ -52,7 +54,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
               ))}
             </div>
           </div>
-          <button onClick={onClose} className="sd-btn p-1.5 bg-[var(--bg-panel-alt)]">
+          <button onClick={onClose} className="dg-btn p-1.5 bg-[var(--bg-panel-alt)]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -69,14 +71,14 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => onAutoArrangeLineup('MODERN')}
-                      className="sd-btn px-2 py-1 text-[11px] bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center gap-1"
+                      className="dg-btn px-2 py-1 text-[11px] bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center gap-1"
                     >
                       <Wand2 className="w-3 h-3" />
                       快速排棒：現代數據
                     </button>
                     <button
                       onClick={() => onAutoArrangeLineup('TRADITIONAL')}
-                      className="sd-btn px-2 py-1 text-[11px] bg-emerald-500/20 border-emerald-400/50 text-emerald-200 flex items-center gap-1"
+                      className="dg-btn px-2 py-1 text-[11px] bg-emerald-500/20 border-emerald-400/50 text-emerald-200 flex items-center gap-1"
                     >
                       <Wand2 className="w-3 h-3" />
                       傳統小球
@@ -85,7 +87,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                 )}
               </div>
               {run.lineup.map((b, idx) => {
-                const role = b.slotRole ?? b.position;
+                const role = resolveLineupSlotRole(b);
                 const isDragging = dragIndex === idx;
                 const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
                 return (
@@ -137,7 +139,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                         #{idx + 1}
                       </span>
                       <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_STYLE[role]}`}>
-                        {role === 'DH' ? `DH(${b.position})` : role}
+                        {role === b.position ? role : `${role}(${b.position})`}
                       </span>
                       <div className="min-w-0">
                         <div className="font-bold text-white">

@@ -50,15 +50,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const activeDiff = DIFFICULTY_CONFIGS[difficulty] ?? DIFFICULTY_CONFIGS.pro;
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sd-scanlines">
-      <div className="sd-panel max-w-2xl w-full p-5 sm:p-7 flex flex-col gap-4">
+    <div className="min-h-screen flex items-center justify-center p-4 dg-scanlines">
+      <div className="dg-panel max-w-2xl w-full p-5 sm:p-7 flex flex-col gap-4">
         {/* Hero Title */}
         <div className="text-center space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-bold">
             <Sparkles className="w-3 h-3" />
             牌組構築 × 數據連乘 × 魔球總管棒球
           </div>
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight sd-font-display text-[var(--accent-primary)]">
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight dg-font-display text-[var(--accent-primary)]">
             DIAMOND GAMBIT
           </h1>
           <p className="text-sm sm:text-base font-bold text-[var(--text-main)]">
@@ -89,7 +89,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     key={dId}
                     onClick={() => onChangeDifficulty(dId)}
                     title={cfg.desc}
-                    className={`sd-btn flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap ${
+                    className={`dg-btn flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap ${
                       active
                         ? dId === 'hof'
                           ? 'bg-rose-500 text-white font-black border-rose-300'
@@ -119,7 +119,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       key={opt.len}
                       onClick={() => onChangeInningLength(opt.len)}
                       title={opt.tip}
-                      className={`sd-btn flex-1 px-2 py-1.5 text-xs whitespace-nowrap ${
+                      className={`dg-btn flex-1 px-2 py-1.5 text-xs whitespace-nowrap ${
                         active
                           ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
                           : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
@@ -146,7 +146,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       key={t.id}
                       onClick={() => onChangeTheme(t.id)}
                       title={t.tip}
-                      className={`sd-btn flex-1 px-2 py-1.5 text-xs whitespace-nowrap ${
+                      className={`dg-btn flex-1 px-2 py-1.5 text-xs whitespace-nowrap ${
                         active
                           ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
                           : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
@@ -181,7 +181,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             />
             <button
               onClick={() => onChangeSeedInput(generateRandomSeed(6))}
-              className="sd-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-amber-300 flex items-center gap-1 shrink-0"
+              className="dg-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-amber-300 flex items-center gap-1 shrink-0"
               title="產生一組新的隨機 6 碼種子"
             >
               <Dices className="w-3.5 h-3.5" />
@@ -190,7 +190,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             {seedInput && (
               <button
                 onClick={() => onChangeSeedInput('')}
-                className="sd-btn px-2 py-1.5 text-xs bg-black/40 text-slate-300 shrink-0"
+                className="dg-btn px-2 py-1.5 text-xs bg-black/40 text-slate-300 shrink-0"
                 title="清空種子"
               >
                 清除
@@ -203,7 +203,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="flex flex-col sm:flex-row items-center gap-2.5">
           <button
             onClick={onStartNewRun}
-            className="sd-btn flex-1 w-full py-3 text-sm sm:text-base bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center justify-center gap-2"
+            className="dg-btn flex-1 w-full py-3 text-sm sm:text-base bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center justify-center gap-2"
           >
             <Play className="w-4 h-4 fill-slate-950" />
             開始新賽季
@@ -212,7 +212,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {hasSavedRun && (
             <button
               onClick={onContinueRun}
-              className="sd-btn sm:w-52 w-full py-3 text-xs sm:text-sm bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1.5"
+              className="dg-btn sm:w-52 w-full py-3 text-xs sm:text-sm bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1.5"
             >
               <RotateCcw className="w-4 h-4" />
               <span>繼續賽季{savedSeed ? ` (${savedSeed})` : ''}</span>

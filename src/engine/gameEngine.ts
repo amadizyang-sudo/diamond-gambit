@@ -26,6 +26,7 @@ import { SABERMETRIC_MODELS } from '../data/models';
 import { ADVANCED_BATTERS, ADVANCED_PITCHERS, BASIC_BATTERS, BASIC_PITCHERS } from '../data/players';
 import { DIFFICULTY_CONFIGS, ENEMY_MODELS } from '../data/enemies';
 import { createSeededRng } from '../utils/rng';
+import { resolveLineupSlotRole } from '../utils/positions';
 
 export function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   const copy = [...arr];
@@ -215,13 +216,16 @@ export function initMatch(
   }));
 
   const maxEnergy = enemyTeam.quirkId === 'boss_closer_empire' ? 2 : 3;
+  const firstBatter = run.lineup[0];
+  const firstIsSwissDh =
+    firstBatter?.passiveId === 'super_utility_swiss' &&
+    resolveLineupSlotRole(firstBatter) === 'DH';
   const hasExtraDraw = run.lineup.some((b) => b.passiveId === 'team_extra_draw');
-  const drawCount = hasExtraDraw ? 5 : 4;
+  const drawCount = (hasExtraDraw ? 5 : 4) + (firstIsSwissDh ? 1 : 0);
 
   const shuffledDeck = shuffle(run.deck, rand);
   const { drawn, drawPile, discardPile } = drawCards(shuffledDeck, [], drawCount, rand);
 
-  const firstBatter = run.lineup[0];
   const activeEnemyPitcher = enemyPitchers[0];
 
   const baseState: MatchState = {
@@ -241,7 +245,7 @@ export function initMatch(
     activePlayerPitcherIdx: 0,
     enemyPitchers,
     activeEnemyPitcherIdx: 0,
-    energy: maxEnergy,
+    energy: maxEnergy + (firstIsSwissDh ? 1 : 0),
     maxEnergy,
     drawPile,
     hand: drawn,
@@ -284,7 +288,7 @@ export function initMatch(
       batterStats: run.lineup.map((b, idx) => ({
         batterId: b.id,
         name: b.name,
-        position: b.slotRole ?? b.position,
+        position: resolveLineupSlotRole(b),
         order: idx + 1,
         ab: 0,
         h: 0,
@@ -597,6 +601,21 @@ export function calculateClash(
       offMult += addM;
       triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'mult', label: `戰術連段 +${addM.toFixed(2)}x` });
     }
+    if (
+      batter.passiveId === 'utility_slot_adapt' &&
+      resolveLineupSlotRole(batter) === 'OF' &&
+      runners > 0
+    ) {
+      offMult *= 1.25;
+      triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'mult', label: '外野補位 ×1.25' });
+    }
+    if (
+      batter.passiveId === 'super_utility_swiss' &&
+      resolveLineupSlotRole(batter) === 'OF'
+    ) {
+      offMult *= 1.35;
+      triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'mult', label: '瑞士刀外野 ×1.35' });
+    }
 
     // 敵方 Boss 詞條（進攻時）
     if (match.enemyTeam.quirkId === 'boss_lefty_hell' && batter.bats === 'L') {
@@ -610,9 +629,16 @@ export function calculateClash(
     offAdd -= match.enemyNextDebuff;
     const defAura = run.lineup.filter((b) => b.passiveId === 'team_def_aura').length * 10;
     const twoWayDef = run.lineup.filter((b) => b.passiveId === 'two_way_legend').length * 25;
-    if (defAura + twoWayDef > 0) {
-      defAdd += defAura + twoWayDef;
-      triggers.push({ sourceId: 'team_def', sourceName: '陣容守備光環', type: 'add', label: `壓制 +${defAura + twoWayDef}` });
+    const utIfDef = run.lineup.reduce((sum, b) => {
+      if (resolveLineupSlotRole(b) !== 'IF') return sum;
+      if (b.passiveId === 'utility_slot_adapt') return sum + 12;
+      if (b.passiveId === 'super_utility_swiss') return sum + 20;
+      return sum;
+    }, 0);
+    const totalDefAura = defAura + twoWayDef + utIfDef;
+    if (totalDefAura > 0) {
+      defAdd += totalDefAura;
+      triggers.push({ sourceId: 'team_def', sourceName: '陣容守備光環', type: 'add', label: `壓制 +${totalDefAura}` });
     }
 
     if (rawPitcher.passiveId === 'sp_fastball_king' && previewApproach === 'fastball') {
@@ -1516,6 +1542,13 @@ export function resolveAtBat(
       if (match.abMods.dpRateOverride !== null) dpRate = match.abMods.dpRateOverride;
       if (activePitcher.passiveId === 'sp_groundball') dpRate += 0.15;
       if (activePitcher.passiveId === 'dp_king') dpRate = Math.max(dpRate, 0.75);
+      if (
+        run.lineup.some(
+          (b) => b.passiveId === 'super_utility_swiss' && resolveLineupSlotRole(b) === 'IF'
+        )
+      ) {
+        dpRate += 0.15;
+      }
       if (run.models.some((m) => m.id === 'M11')) dpRate += 0.4;
     }
     if (rng.next() < Math.min(0.92, dpRate)) {
@@ -1580,6 +1613,14 @@ export function resolveAtBat(
       if (batter.passiveId === 'leadoff_energy' && match.outs === 0 && newHalfOnBase === 1) {
         newEnergy += 1;
         bonusText += ' +1能量';
+      }
+      if (
+        batter.passiveId === 'utility_slot_adapt' &&
+        resolveLineupSlotRole(batter) === 'DH'
+      ) {
+        newGold += 1;
+        newMatchGold += 1;
+        bonusText += ' +1G';
       }
       if (batter.passiveId === 'onbase_boost_next') {
         newNextMult *= 1.3;
@@ -1836,7 +1877,7 @@ export function resolveAtBat(
     batterStats: lineups.map((b, idx) => ({
       batterId: b.id,
       name: b.name,
-      position: b.slotRole ?? b.position,
+      position: resolveLineupSlotRole(b),
       order: idx + 1,
       ab: 0,
       h: 0,
@@ -1995,6 +2036,26 @@ export function resolveAtBat(
     : match.enemyTeam.batters[nextEnemyBatterIdx];
   const nextEnemyPitcher = enemyPitchers[activeEnemyPIdx];
 
+  // A15 超級工具人「瑞士刀」站 DH 時：輪到他打席立即回復 +1 能量並抽 1 張戰術牌
+  if (
+    !finished &&
+    nextIsOff &&
+    nextBatter.passiveId === 'super_utility_swiss' &&
+    resolveLineupSlotRole(nextBatter) === 'DH'
+  ) {
+    newEnergy += 1;
+    const d = drawCards(newDraw, newDiscard, 1, rng.next);
+    newHand.push(...d.drawn);
+    newDraw = d.drawPile;
+    newDiscard = d.discardPile;
+    newLogs.unshift({
+      id: `log_swiss_dh_${Date.now()}_${rng.next()}`,
+      inningText: `${nextInning}上`,
+      text: `🔧【${nextBatter.name}】DH 戰術模式啟動：回復 +1 能量並抽 1 張牌！`,
+      isHighlight: false,
+    });
+  }
+
   const nextEnemyTactic = finished
     ? null
     : rollEnemyTactic(
@@ -2111,10 +2172,12 @@ export function generateShopItems(
     ...BASIC_BATTERS,
   ].filter((b) => !ownedBatterIds.has(b.id));
 
-  // 優先挑選 3 位涵蓋不同守備位置（C / IF / OF）的打者！
+  // 優先挑選 3 位涵蓋不同守備位置（C / IF / OF / UT / DH）的打者！
+  // UT 可兼任 IF 與 OF；DH 依池中佔比給予自然出現機率，避免被固定三守位排擠
   const cPool = shuffle(batterPool.filter((b) => b.position === 'C'), rand);
-  const ifPool = shuffle(batterPool.filter((b) => b.position === 'IF'), rand);
-  const ofPool = shuffle(batterPool.filter((b) => b.position === 'OF'), rand);
+  const ifPool = shuffle(batterPool.filter((b) => b.position === 'IF' || b.position === 'UT'), rand);
+  const ofPool = shuffle(batterPool.filter((b) => b.position === 'OF' || b.position === 'UT'), rand);
+  const dhPool = shuffle(batterPool.filter((b) => b.position === 'DH'), rand);
 
   const pickedBatters: Batter[] = [];
   const seenIds = new Set<string>();
@@ -2125,9 +2188,18 @@ export function generateShopItems(
       pickedBatters.push({ ...found });
     }
   };
-  tryPick(cPool);
-  tryPick(ifPool);
-  tryPick(ofPool);
+  const dhChance =
+    dhPool.length > 0 ? Math.min(0.45, (dhPool.length * 3) / Math.max(1, batterPool.length)) : 0;
+  if (dhPool.length > 0 && rand() < dhChance) {
+    tryPick(dhPool);
+    const otherPools = shuffle([cPool, ifPool, ofPool], rand);
+    tryPick(otherPools[0]);
+    tryPick(otherPools[1]);
+  } else {
+    tryPick(cPool);
+    tryPick(ifPool);
+    tryPick(ofPool);
+  }
   // 若有缺額從剩餘池補滿 3 人
   const restPool = shuffle(batterPool, rand);
   while (pickedBatters.length < 3 && restPool.length > 0) {
@@ -2204,7 +2276,7 @@ export function finishMatchAndProceed(run: RunState): RunState {
     nextSeasonBatters[bs.batterId] = {
       batterId: bs.batterId,
       name: bs.name,
-      position: lineupBatter?.position ?? (bs.position === 'DH' ? 'IF' : bs.position),
+      position: lineupBatter?.position ?? bs.position,
       games: (prev?.games ?? 0) + 1,
       ab: (prev?.ab ?? 0) + bs.ab,
       h: (prev?.h ?? 0) + bs.h,

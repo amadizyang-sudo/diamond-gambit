@@ -72,7 +72,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
   return (
     <div className="flex-1 flex flex-col gap-3">
       {/* Hero Summary Header */}
-      <div className="sd-panel p-5 border-2 border-[var(--accent-primary)] space-y-4">
+      <div className="dg-panel p-5 border-2 border-[var(--accent-primary)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-14 h-14 rounded-xl bg-black/35 border border-white/15 flex items-center justify-center shrink-0">
@@ -81,7 +81,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
               />
             </div>
             <div>
-              <h2 className="text-2xl sm:text-3xl font-black sd-font-display text-[var(--accent-primary)]">
+              <h2 className="text-2xl sm:text-3xl font-black dg-font-display text-[var(--accent-primary)]">
                 {isVictory ? '世界大賽總冠軍！遊戲總結' : '賽季結束・遊戲總結報告'}
               </h2>
               <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-0.5">
@@ -97,7 +97,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
             {isVictory && (
               <button
                 onClick={onEnterEndless}
-                className="sd-btn px-4 py-2.5 text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center gap-1.5"
+                className="dg-btn px-4 py-2.5 text-xs sm:text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center gap-1.5"
               >
                 <InfinityIcon className="w-4 h-4" />
                 進入無盡魔球賽季 (+15G)
@@ -105,14 +105,14 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
             )}
             <button
               onClick={onReplaySameSeed}
-              className="sd-btn px-4 py-2.5 text-xs sm:text-sm bg-emerald-600/90 hover:bg-emerald-500 text-white flex items-center gap-1.5"
+              className="dg-btn px-4 py-2.5 text-xs sm:text-sm bg-emerald-600/90 hover:bg-emerald-500 text-white flex items-center gap-1.5"
             >
               <Repeat className="w-4 h-4" />
               同種子重玩 ({run.seed})
             </button>
             <button
               onClick={onReturnToTitle}
-              className="sd-btn px-4 py-2.5 text-xs sm:text-sm bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1.5"
+              className="dg-btn px-4 py-2.5 text-xs sm:text-sm bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1.5"
             >
               <RotateCcw className="w-4 h-4" />
               回到主畫面
@@ -148,7 +148,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
             </div>
             <button
               onClick={handleCopySeed}
-              className="sd-btn px-2 py-1.5 text-[11px] bg-[var(--bg-panel-alt)] text-amber-300 flex items-center gap-1 font-sans"
+              className="dg-btn px-2 py-1.5 text-[11px] bg-[var(--bg-panel-alt)] text-amber-300 flex items-center gap-1 font-sans"
               title="複製種子碼"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -203,11 +203,11 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
       </div>
 
       {/* Detailed Tabs Section */}
-      <div className="sd-panel p-4 flex-1 flex flex-col gap-3">
+      <div className="dg-panel p-4 flex-1 flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setTab('matches')}
-            className={`sd-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+            className={`dg-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
               tab === 'matches'
                 ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
                 : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
@@ -219,7 +219,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
 
           <button
             onClick={() => setTab('players')}
-            className={`sd-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+            className={`dg-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
               tab === 'players'
                 ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
                 : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
@@ -231,7 +231,7 @@ export const RunSummaryView: React.FC<RunSummaryViewProps> = ({
 
           <button
             onClick={() => setTab('transactions')}
-            className={`sd-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
+            className={`dg-btn px-3.5 py-2 text-xs flex items-center gap-1.5 ${
               tab === 'transactions'
                 ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
                 : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'

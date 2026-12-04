@@ -170,7 +170,7 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
   );
 
   return (
-    <div className="sd-panel px-3 py-2.5 flex flex-col gap-2">
+    <div className="dg-panel px-3 py-2.5 flex flex-col gap-2">
       {/* Row 1: Power Clash Header (球棒圖示 vs 棒球手套圖示 + 中文優勢標籤) */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 flex-wrap">
@@ -179,7 +179,7 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
             <span className="text-orange-200 font-bold">
               {isPlayerOffense ? '我方進攻威力' : '敵方進攻威力'}
             </span>
-            <span className="sd-font-display font-black text-sm text-amber-300">
+            <span className="dg-font-display font-black text-sm text-amber-300">
               {active.offFinal}
             </span>
             <span className="text-[10px] text-orange-200/80 font-mono">
@@ -196,7 +196,7 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
             <span className="text-sky-200 font-bold">
               {isPlayerOffense ? '敵方壓制防線' : '我方投球壓制'}
             </span>
-            <span className="sd-font-display font-black text-sm text-sky-300">
+            <span className="dg-font-display font-black text-sm text-sky-300">
               {active.defFinal}
             </span>
             <span className="text-[10px] text-sky-200/80 font-mono">

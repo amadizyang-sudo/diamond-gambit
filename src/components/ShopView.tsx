@@ -4,6 +4,7 @@ import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { ENEMY_MODELS, getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
+import { canBatterPlaySlot, resolveLineupSlotRole } from '../utils/positions';
 import {
   RefreshCw,
   Play,
@@ -40,6 +41,7 @@ const POS_BADGE: Record<string, string> = {
   C: 'bg-purple-500/25 text-purple-200 border-purple-400/50',
   IF: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
   OF: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
+  UT: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50',
   DH: 'bg-rose-500/25 text-rose-200 border-rose-400/50',
 };
 
@@ -98,7 +100,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   return (
     <div className="flex flex-col gap-3 flex-1">
       {/* Top Header: 球團辦公室 + Reward Breakdown + Actions */}
-      <div className="sd-panel p-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="dg-panel p-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-lg sm:text-xl font-black text-[var(--accent-primary)]">
@@ -120,7 +122,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
           <button
             onClick={onRerollShop}
             disabled={run.gold < shop.rerollCost}
-            className="sd-btn px-3 py-2 text-xs bg-[var(--bg-panel-alt)] text-amber-300 flex items-center gap-1.5"
+            className="dg-btn px-3 py-2 text-xs bg-[var(--bg-panel-alt)] text-amber-300 flex items-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             重新球探刷新 ({shop.rerollCost}G)
@@ -128,7 +130,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
           <button
             onClick={onNextMatch}
-            className="sd-btn px-5 py-2 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center gap-1.5"
+            className="dg-btn px-5 py-2 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black flex items-center gap-1.5"
           >
             <Play className="w-4 h-4 fill-slate-950" />
             開打下一場比賽 →
@@ -141,14 +143,14 @@ export const ShopView: React.FC<ShopViewProps> = ({
         {/* Left 7 Cols: Tab Selector + Active Store Page */}
         <div className="lg:col-span-7 flex flex-col gap-3">
           {/* Tab Navigation Bar */}
-          <div className="sd-panel p-2 flex flex-wrap gap-1.5">
+          <div className="dg-panel p-2 flex flex-wrap gap-1.5">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`sd-btn flex-1 min-w-[130px] px-3 py-2 text-xs flex items-center justify-center gap-1.5 ${
+                  className={`dg-btn flex-1 min-w-[130px] px-3 py-2 text-xs flex items-center justify-center gap-1.5 ${
                     isActive
                       ? 'bg-[var(--accent-primary)] text-slate-950 font-black shadow'
                       : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
@@ -170,14 +172,14 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
           {/* Tab Page 1: 自由球員市場 */}
           {activeTab === 'freeAgents' && (
-            <div className="sd-panel p-3.5 space-y-3">
+            <div className="dg-panel p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-black text-emerald-300 flex items-center gap-1.5">
                   <UserPlus className="w-4 h-4" />
                   自由球員市場（3 打者 + 1 投手 • 替換舊球員退回 +1G）
                 </span>
                 <span className="text-[11px] text-[var(--text-muted)]">
-                  打者可替換同守備位置 (C / IF / OF) 或 DH
+                  打者可替換同守備位置或 DH（UT 可任選 IF / OF / DH；DH 僅可替換 DH）
                 </span>
               </div>
 
@@ -223,7 +225,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                     <button
                       disabled={run.gold < b.cost}
                       onClick={() => setPendingBatter(b)}
-                      className="sd-btn w-full py-2 text-xs bg-emerald-600/85 hover:bg-emerald-500 text-white"
+                      className="dg-btn w-full py-2 text-xs bg-emerald-600/85 hover:bg-emerald-500 text-white"
                     >
                       簽下 {b.position}（{b.cost}G）→ 選擇替換位置
                     </button>
@@ -269,7 +271,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                     <button
                       disabled={run.gold < shop.pitcher.cost}
                       onClick={() => setPendingPitcher(shop.pitcher)}
-                      className="sd-btn w-full py-2 text-xs bg-sky-600/85 hover:bg-sky-500 text-white"
+                      className="dg-btn w-full py-2 text-xs bg-sky-600/85 hover:bg-sky-500 text-white"
                     >
                       簽下投手（{shop.pitcher.cost}G）→ 選擇替換輪值
                     </button>
@@ -285,7 +287,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
           {/* Tab Page 2: 數據分析模型 */}
           {activeTab === 'models' && (
-            <div className="sd-panel p-3.5 space-y-3">
+            <div className="dg-panel p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-black text-amber-300 flex items-center gap-1.5">
                   <Cpu className="w-4 h-4" />
@@ -320,7 +322,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       <button
                         disabled={run.gold < m.price || run.models.length >= 5}
                         onClick={() => onBuyModel(m)}
-                        className="sd-btn w-full py-2 text-xs bg-amber-500 text-slate-950 font-black flex items-center justify-center gap-1"
+                        className="dg-btn w-full py-2 text-xs bg-amber-500 text-slate-950 font-black flex items-center justify-center gap-1"
                       >
                         <Coins className="w-3.5 h-3.5" />
                         購買模型（{m.price}G）
@@ -334,7 +336,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
           {/* Tab Page 3: 雙面戰術卡 */}
           {activeTab === 'tactics' && (
-            <div className="sd-panel p-3.5 space-y-3">
+            <div className="dg-panel p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-black text-orange-300 flex items-center gap-1.5">
                   <Layers className="w-4 h-4" />
@@ -376,7 +378,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       <button
                         disabled={run.gold < t.shopPrice}
                         onClick={() => onBuyTactic(t)}
-                        className="sd-btn w-full py-2 text-xs bg-orange-600/85 hover:bg-orange-500 text-white"
+                        className="dg-btn w-full py-2 text-xs bg-orange-600/85 hover:bg-orange-500 text-white"
                       >
                         加入牌庫（{t.shopPrice}G）
                       </button>
@@ -389,7 +391,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
           {/* Tab Page 4: 球團訓練設施 */}
           {activeTab === 'facility' && (
-            <div className="sd-panel p-3.5 space-y-3">
+            <div className="dg-panel p-3.5 space-y-3">
               <span className="text-sm font-black text-cyan-300 flex items-center gap-1.5">
                 <Wrench className="w-4 h-4" />
                 球團訓練設施（每輪商店各限使用一次）
@@ -398,7 +400,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 <button
                   disabled={shop.upgradeUsed || run.gold < 5}
                   onClick={() => setFacilityMode('upgrade')}
-                  className="sd-btn p-4 text-left bg-cyan-950/50 border-cyan-400/50 text-cyan-100 flex flex-col gap-1.5"
+                  className="dg-btn p-4 text-left bg-cyan-950/50 border-cyan-400/50 text-cyan-100 flex flex-col gap-1.5"
                 >
                   <div className="flex items-center justify-between w-full">
                     <span className="font-black text-sm flex items-center gap-1.5">
@@ -417,7 +419,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 <button
                   disabled={shop.removeUsed || run.gold < 4 || run.deck.length <= 6}
                   onClick={() => setFacilityMode('remove')}
-                  className="sd-btn p-4 text-left bg-rose-950/40 border-rose-400/50 text-rose-100 flex flex-col gap-1.5"
+                  className="dg-btn p-4 text-left bg-rose-950/40 border-rose-400/50 text-rose-100 flex flex-col gap-1.5"
                 >
                   <div className="flex items-center justify-between w-full">
                     <span className="font-black text-sm flex items-center gap-1.5">
@@ -437,7 +439,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
           )}
 
           {/* Next Enemy Scout Card (always handy below tabs) */}
-          <div className="sd-panel p-3 flex flex-col gap-1.5 text-xs">
+          <div className="dg-panel p-3 flex flex-col gap-1.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-black text-rose-300 flex items-center gap-1.5">
                 <ShieldAlert className="w-4 h-4" />
@@ -475,7 +477,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
 
         {/* Right 5 Cols: Always-Visible Live Lineup (Drag-and-Drop!) & Pitching Staff */}
-        <div className="lg:col-span-5 sd-panel p-3 flex flex-col gap-3">
+        <div className="lg:col-span-5 dg-panel p-3 flex flex-col gap-3">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
               <span className="text-sm font-black text-[var(--accent-primary)] flex items-center gap-1.5">
@@ -485,7 +487,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => onAutoArrangeLineup('MODERN')}
-                  className="sd-btn px-2 py-0.5 text-[10px] bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center gap-1"
+                  className="dg-btn px-2 py-0.5 text-[10px] bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center gap-1"
                   title="一鍵套用現代數據流排棒（含左右交錯＋慢腳防塞車）"
                 >
                   <Wand2 className="w-3 h-3" />
@@ -493,7 +495,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 </button>
                 <button
                   onClick={() => onAutoArrangeLineup('TRADITIONAL')}
-                  className="sd-btn px-2 py-0.5 text-[10px] bg-emerald-500/20 border-emerald-400/50 text-emerald-200 flex items-center gap-1"
+                  className="dg-btn px-2 py-0.5 text-[10px] bg-emerald-500/20 border-emerald-400/50 text-emerald-200 flex items-center gap-1"
                   title="一鍵套用傳統小球流排棒（含左右交錯＋慢腳防塞車）"
                 >
                   <Wand2 className="w-3 h-3" />
@@ -507,7 +509,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
             <div className="space-y-1.5">
               {run.lineup.map((b, idx) => {
-                const role = b.slotRole ?? b.position;
+                const role = resolveLineupSlotRole(b);
                 const isDragging = dragIndex === idx;
                 const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
                 return (
@@ -623,20 +625,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </div>
 
-      {/* Modal: Replace Batter (Respecting C / IF / OF or DH!) */}
+      {/* Modal: Replace Batter (Respecting C / IF / OF / UT / DH!) */}
       {pendingBatter && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="sd-panel max-w-xl w-full p-4 space-y-3">
+          <div className="dg-panel max-w-xl w-full p-4 space-y-3">
             <h3 className="font-black text-base text-emerald-300">
               簽下【{pendingBatter.name} ({pendingBatter.position})】— 選擇要替換的先發格位
             </h3>
             <p className="text-xs text-[var(--text-muted)]">
-              僅可替換同守備位置（<strong>{pendingBatter.position}</strong>）或 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+              {pendingBatter.position === 'UT' ? (
+                <>
+                  工具人（<strong>UT</strong>）可替換 <strong>IF（內野）</strong>、<strong>OF（外野）</strong> 或 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+                </>
+              ) : pendingBatter.position === 'DH' ? (
+                <>
+                  指定打擊（<strong>DH</strong>）僅可替換 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+                </>
+              ) : (
+                <>
+                  僅可替換同守備位置（<strong>{pendingBatter.position}</strong>）或 <strong>DH（指定打擊）</strong> 格位，被替換下來的舊球員會退回 +1G。
+                </>
+              )}
             </p>
             <div className="space-y-1.5 max-h-[55vh] overflow-y-auto">
               {run.lineup.map((existing, idx) => {
-                const role = existing.slotRole ?? existing.position;
-                const eligible = role === pendingBatter.position || role === 'DH';
+                const role = resolveLineupSlotRole(existing);
+                const eligible = canBatterPlaySlot(pendingBatter.position, role);
                 return (
                   <button
                     key={`${existing.id}_${idx}`}
@@ -645,7 +659,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       onBuyBatter(pendingBatter, idx);
                       setPendingBatter(null);
                     }}
-                    className={`sd-btn w-full p-2.5 text-left flex items-center justify-between text-xs ${
+                    className={`dg-btn w-full p-2.5 text-left flex items-center justify-between text-xs ${
                       eligible
                         ? 'bg-emerald-950/60 border-emerald-400/60 hover:bg-emerald-900/70'
                         : 'bg-black/30 opacity-35'
@@ -654,7 +668,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
                       <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_BADGE[role]}`}>
-                        {role}
+                        {role === existing.position ? role : `${role} (${existing.position})`}
                       </span>
                       <span className="font-bold text-white">{existing.name}</span>
                     </div>
@@ -670,7 +684,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </div>
             <button
               onClick={() => setPendingBatter(null)}
-              className="sd-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
+              className="dg-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
             >
               取消
             </button>
@@ -681,7 +695,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
       {/* Modal: Replace Pitcher */}
       {pendingPitcher && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="sd-panel max-w-lg w-full p-4 space-y-3">
+          <div className="dg-panel max-w-lg w-full p-4 space-y-3">
             <h3 className="font-black text-base text-sky-300">
               簽下投手【{pendingPitcher.name} ({pendingPitcher.role})】— 選擇替換位置
             </h3>
@@ -693,7 +707,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                     onBuyPitcher(pendingPitcher, idx);
                     setPendingPitcher(null);
                   }}
-                  className="sd-btn w-full p-2.5 text-left flex items-center justify-between text-xs bg-sky-950/60 border-sky-400/50 hover:bg-sky-900/70"
+                  className="dg-btn w-full p-2.5 text-left flex items-center justify-between text-xs bg-sky-950/60 border-sky-400/50 hover:bg-sky-900/70"
                 >
                   <div>
                     <span className="font-bold text-white">
@@ -711,7 +725,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </div>
             <button
               onClick={() => setPendingPitcher(null)}
-              className="sd-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
+              className="dg-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
             >
               取消
             </button>
@@ -722,7 +736,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
       {/* Modal: Facility Upgrade or Remove Card */}
       {facilityMode && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="sd-panel max-w-2xl w-full max-h-[80vh] flex flex-col overflow-hidden p-4 space-y-3">
+          <div className="dg-panel max-w-2xl w-full max-h-[80vh] flex flex-col overflow-hidden p-4 space-y-3">
             <h3 className="font-black text-base text-amber-300">
               {facilityMode === 'upgrade'
                 ? '特訓升級（5G）— 選擇一張尚未強化的雙面戰術卡'
@@ -742,7 +756,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                         else onRemoveCard(c.uid);
                         setFacilityMode(null);
                       }}
-                      className="sd-btn p-2.5 text-left bg-black/35 border-white/20 hover:border-amber-400 text-xs space-y-1"
+                      className="dg-btn p-2.5 text-left bg-black/35 border-white/20 hover:border-amber-400 text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between font-bold">
                         <span className="text-white">
@@ -770,7 +784,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </div>
             <button
               onClick={() => setFacilityMode(null)}
-              className="sd-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
+              className="dg-btn w-full py-2 text-xs bg-[var(--bg-panel-alt)]"
             >
               取消
             </button>

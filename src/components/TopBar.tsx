@@ -69,7 +69,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="sd-panel px-3 py-2 flex flex-col gap-2 relative z-20">
+    <header className="dg-panel px-3 py-2 flex flex-col gap-2 relative z-20">
       {/* Row 1: Compact Status (Left) + Action Toolbar (Right) — 永不重疊 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Left: Season status, Gold & WAR */}
@@ -98,7 +98,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold text-sm sd-font-display">
+          <div className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold text-sm dg-font-display">
             <Coins className="w-4 h-4" />
             <span>{run.gold}G</span>
           </div>
@@ -113,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={onOpenRoster}
-            className="sd-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
+            className="dg-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
             title="檢視／調整 9 人打序與牛棚"
           >
             <Users className="w-3.5 h-3.5" />
@@ -122,7 +122,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             onClick={cycleTheme}
-            className="sd-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--accent-primary)] flex items-center gap-1"
+            className="dg-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-[var(--accent-primary)] flex items-center gap-1"
             title="切換視覺主題風格"
           >
             <Palette className="w-3.5 h-3.5" />
@@ -131,7 +131,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             onClick={onToggleSound}
-            className="sd-btn p-1.5 bg-[var(--bg-panel-alt)] text-[var(--text-main)]"
+            className="dg-btn p-1.5 bg-[var(--bg-panel-alt)] text-[var(--text-main)]"
             title={run.soundEnabled ? '關閉音效' : '開啟音效'}
           >
             {run.soundEnabled ? (
@@ -143,7 +143,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             onClick={onReturnToTitle}
-            className="sd-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-slate-200 hover:text-amber-300 flex items-center gap-1"
+            className="dg-btn px-2.5 py-1.5 text-xs bg-[var(--bg-panel-alt)] text-slate-200 hover:text-amber-300 flex items-center gap-1"
             title="回到主畫面（目前進度已自動保存）"
           >
             <Home className="w-3.5 h-3.5" />

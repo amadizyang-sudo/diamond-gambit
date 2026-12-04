@@ -9,6 +9,7 @@ import {
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { ENEMY_MODELS } from '../data/enemies';
 import { calculateClash, getTeamTotalCost } from '../engine/gameEngine';
+import { resolveLineupSlotRole } from '../utils/positions';
 import { FieldDiamond } from './FieldDiamond';
 import { ProbabilityBar } from './ProbabilityBar';
 import {
@@ -41,6 +42,7 @@ const POS_BADGE: Record<string, string> = {
   C: 'bg-purple-500/25 text-purple-200 border-purple-400/40',
   IF: 'bg-amber-500/25 text-amber-200 border-amber-400/40',
   OF: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40',
+  UT: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/40',
   DH: 'bg-rose-500/25 text-rose-200 border-rose-400/40',
 };
 
@@ -152,7 +154,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       {/* Row 1: Scoreboard | FieldDiamond | Enemy & Match Log */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
         {/* Left: Scoreboard & Outs */}
-        <div className="lg:col-span-4 sd-panel p-2.5 flex flex-col justify-between gap-2">
+        <div className="lg:col-span-4 dg-panel p-2.5 flex flex-col justify-between gap-2">
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-xs font-bold text-[var(--accent-primary)]">
@@ -242,7 +244,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     <button
                       onClick={() => onSetAutoSimMode('clutch')}
                       disabled={match.finished}
-                      className="sd-btn px-2 py-1 text-[11px] bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
+                      className="dg-btn px-2 py-1 text-[11px] bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center gap-1"
                       title="自動快轉，遇到得點圈或投手危機時暫停通知"
                     >
                       <FastForward className="w-3.5 h-3.5 text-amber-300" />
@@ -251,7 +253,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     <button
                       onClick={() => onSetAutoSimMode('full')}
                       disabled={match.finished}
-                      className="sd-btn px-2 py-1 text-[11px] bg-amber-500/20 border-amber-400/60 text-amber-200 flex items-center gap-1"
+                      className="dg-btn px-2 py-1 text-[11px] bg-amber-500/20 border-amber-400/60 text-amber-200 flex items-center gap-1"
                       title="全程高速自動模擬至比賽結束，不跳關鍵暫停視窗"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
@@ -261,7 +263,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 ) : (
                   <button
                     onClick={() => onSetAutoSimMode('off')}
-                    className="sd-btn px-3 py-1 text-xs bg-rose-600 hover:bg-rose-500 border-rose-300 text-white font-black flex items-center gap-1.5 animate-pulse"
+                    className="dg-btn px-3 py-1 text-xs bg-rose-600 hover:bg-rose-500 border-rose-300 text-white font-black flex items-center gap-1.5 animate-pulse"
                   >
                     <Square className="w-3 h-3 fill-white" />
                     <span>
@@ -319,7 +321,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
         </div>
 
         {/* Right: Current Matchup Intel & Live Play Log */}
-        <div className="lg:col-span-4 sd-panel p-2.5 flex flex-col gap-2">
+        <div className="lg:col-span-4 dg-panel p-2.5 flex flex-col gap-2">
           {/* Active Matchup Card */}
           <div className="p-2 rounded bg-black/30 border border-white/10 text-xs">
             {isOff ? (
@@ -435,7 +437,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       />
 
       {/* Row 3: Action Controls (or Interrupt Auto-Sim Banner when simulating) */}
-      <div className="sd-panel p-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="dg-panel p-2.5 flex flex-wrap items-center justify-between gap-2">
         {match.autoSimMode !== 'off' && !match.finished ? (
           <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2 py-1">
             <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
@@ -448,7 +450,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
             </div>
             <button
               onClick={() => onSetAutoSimMode('off')}
-              className="sd-btn px-4 py-2 text-xs sm:text-sm bg-rose-600 hover:bg-rose-500 border-rose-300 text-white font-black flex items-center gap-1.5"
+              className="dg-btn px-4 py-2 text-xs sm:text-sm bg-rose-600 hover:bg-rose-500 border-rose-300 text-white font-black flex items-center gap-1.5"
             >
               <Square className="w-3.5 h-3.5 fill-white" />
               中斷模擬・立即接手
@@ -469,7 +471,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('fastball')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-orange-500 to-orange-700 text-white"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-orange-500 to-orange-700 text-white"
               >
                 🔥 鎖定速球 <span className="text-[10px] opacity-90">(猜中×1.5)</span>
               </button>
@@ -481,7 +483,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('breaking')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-purple-500 to-purple-700 text-white"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-purple-500 to-purple-700 text-white"
               >
                 🌀 鎖定變化球 <span className="text-[10px] opacity-90">(猜中×1.5)</span>
               </button>
@@ -493,7 +495,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('balanced')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-emerald-500 to-emerald-700 text-slate-950 flex items-center gap-1"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-emerald-500 to-emerald-700 text-slate-950 flex items-center gap-1"
               >
                 <Play className="w-3.5 h-3.5" /> 全面應對 <span className="text-[10px]">(穩打×1.0)</span>
               </button>
@@ -505,7 +507,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('bunt')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-cyan-400 to-teal-600 text-slate-950"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-cyan-400 to-teal-600 text-slate-950"
                 title="免費執行戰術短打：大幅提升推進與強迫取分機率，快腿可點出突襲內安！"
               >
                 🏏 戰術短打 <span className="text-[10px]">{match.bases.third && match.outs < 2 ? '(強迫取分!)' : '(SAC/內安)'}</span>
@@ -527,7 +529,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('fastball')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-rose-500 to-rose-700 text-white"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-rose-500 to-rose-700 text-white"
               >
                 🔥 內角火球強攻 <span className="text-[10px]">(抓弱點×1.45)</span>
               </button>
@@ -539,7 +541,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('breaking')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-sky-500 to-blue-700 text-white"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-sky-500 to-blue-700 text-white"
               >
                 🌀 邊角變化引誘 <span className="text-[10px]">(抓弱點+12%K)</span>
               </button>
@@ -551,14 +553,14 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('balanced')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-gradient-to-b from-teal-500 to-emerald-700 text-slate-950"
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-teal-500 to-emerald-700 text-slate-950"
               >
                 🛡️ 穩健配球 <span className="text-[10px]">(省體力)</span>
               </button>
               <button
                 onClick={() => setShowBullpen((v) => !v)}
                 disabled={match.finished}
-                className="sd-btn px-3 py-2 text-xs bg-amber-500 text-slate-950 flex items-center gap-1"
+                className="dg-btn px-3 py-2 text-xs bg-amber-500 text-slate-950 flex items-center gap-1"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>牛棚換投</span>
@@ -570,7 +572,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
       {/* Bullpen Switch Drawer (Defense only) */}
       {!isOff && showBullpen && (
-        <div className="sd-panel-alt p-2.5 flex flex-wrap items-center gap-2 border-amber-400/50">
+        <div className="dg-panel-alt p-2.5 flex flex-wrap items-center gap-2 border-amber-400/50">
           <span className="text-xs font-bold text-amber-300 mr-1">選擇登板投手（免消耗能量）：</span>
           {match.playerPitchers.map((p, idx) => {
             const isActive = idx === match.activePlayerPitcherIdx;
@@ -583,7 +585,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   onSwitchPitcher(idx);
                   setShowBullpen(false);
                 }}
-                className={`sd-btn px-2.5 py-1.5 text-left text-xs ${
+                className={`dg-btn px-2.5 py-1.5 text-left text-xs ${
                   isActive
                     ? 'bg-sky-600/40 border-sky-400 text-white'
                     : p.usedInMatch
@@ -608,7 +610,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       {/* Row 4: Full 9-Man Lineup | Dual-Sided Tactic Hand | Energy & Deck */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 flex-1 items-stretch">
         {/* Left: Complete 9-Man Batting Order (No Scroll Clipping!) */}
-        <div className="lg:col-span-3 sd-panel p-2.5 flex flex-col gap-1.5">
+        <div className="lg:col-span-3 dg-panel p-2.5 flex flex-col gap-1.5">
           <div className="flex items-center justify-between text-xs font-bold text-[var(--accent-primary)]">
             <span>完整打序輪轉 ({(match.playerBatterIndex % 9) + 1} 棒)</span>
             <span className="text-[10px] text-[var(--text-muted)]">1C·4IF·3OF·1DH</span>
@@ -618,7 +620,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
               const curIdx = match.playerBatterIndex % 9;
               const isCurrent = isOff && idx === curIdx;
               const isOnDeck = isOff && idx === (curIdx + 1) % 9;
-              const role = b.slotRole ?? b.position;
+              const role = resolveLineupSlotRole(b);
               return (
                 <div
                   key={`${b.id}_${idx}`}
@@ -665,7 +667,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
         </div>
 
         {/* Center: Dual-Sided Tactic Hand */}
-        <div className="lg:col-span-7 sd-panel p-2.5 flex flex-col">
+        <div className="lg:col-span-7 dg-panel p-2.5 flex flex-col">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-xs font-bold">
               <span
@@ -711,7 +713,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     onMouseEnter={() => affordable && setHoveredCard(card)}
                     onMouseLeave={() => setHoveredCard(null)}
                     disabled={!affordable || match.finished}
-                    className={`sd-btn flex-1 min-w-[138px] max-w-[195px] p-2.5 text-left flex flex-col justify-between relative transition-all ${
+                    className={`dg-btn flex-1 min-w-[138px] max-w-[195px] p-2.5 text-left flex flex-col justify-between relative transition-all ${
                       isOff
                         ? 'bg-gradient-to-b from-orange-950/90 to-slate-950 border-orange-400/70 hover:border-amber-300'
                         : 'bg-gradient-to-b from-sky-950/90 to-slate-950 border-sky-400/70 hover:border-cyan-300'
@@ -756,12 +758,12 @@ export const MatchView: React.FC<MatchViewProps> = ({
         </div>
 
         {/* Right: Command Energy & Deck Status */}
-        <div className="lg:col-span-2 sd-panel p-2.5 flex flex-col justify-between gap-2">
+        <div className="lg:col-span-2 dg-panel p-2.5 flex flex-col justify-between gap-2">
           <div className="flex flex-col items-center justify-center py-3 rounded bg-black/30 border border-white/10">
             <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase">
               指揮能量
             </span>
-            <div className="flex items-center gap-1 mt-1 text-amber-300 sd-font-display text-2xl font-black">
+            <div className="flex items-center gap-1 mt-1 text-amber-300 dg-font-display text-2xl font-black">
               <Zap className="w-5 h-5 fill-amber-400" />
               <span>
                 {match.energy}/{match.maxEnergy}
@@ -795,7 +797,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       {/* Centered Modal: AUTO Fast-Forward Clutch Pause Alert */}
       {match.autoPauseReason && !match.finished && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="sd-panel max-w-md w-full p-6 text-center border-2 border-amber-400 shadow-2xl space-y-4 animate-result-pop">
+          <div className="dg-panel max-w-md w-full p-6 text-center border-2 border-amber-400 shadow-2xl space-y-4 animate-result-pop">
             <div className="w-12 h-12 rounded-full bg-amber-500/20 border border-amber-400 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-7 h-7 text-amber-400" />
             </div>
@@ -835,21 +837,21 @@ export const MatchView: React.FC<MatchViewProps> = ({
             <div className="flex flex-col gap-2 pt-1">
               <button
                 onClick={() => onDismissAutoPause('off')}
-                className="sd-btn w-full py-2.5 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
+                className="dg-btn w-full py-2.5 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
               >
                 親自接手指揮
               </button>
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
                   onClick={() => onDismissAutoPause('clutch')}
-                  className="sd-btn flex-1 py-2 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1"
+                  className="dg-btn flex-1 py-2 text-xs bg-[var(--bg-panel-alt)] text-[var(--text-main)] flex items-center justify-center gap-1"
                 >
                   <FastForward className="w-3.5 h-3.5" />
                   忽略並繼續快轉
                 </button>
                 <button
                   onClick={() => onDismissAutoPause('full')}
-                  className="sd-btn flex-1 py-2 text-xs bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center justify-center gap-1"
+                  className="dg-btn flex-1 py-2 text-xs bg-amber-500/20 border-amber-400/50 text-amber-200 flex items-center justify-center gap-1"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
                   改為一律自動模擬
@@ -864,9 +866,9 @@ export const MatchView: React.FC<MatchViewProps> = ({
       {match.finished && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           {!showSummary ? (
-            <div className="sd-panel max-w-md w-full p-6 text-center border-2 border-[var(--accent-primary)] space-y-4">
+            <div className="dg-panel max-w-md w-full p-6 text-center border-2 border-[var(--accent-primary)] space-y-4">
               <div>
-                <div className="text-3xl font-black mb-1 sd-font-display text-[var(--accent-primary)]">
+                <div className="text-3xl font-black mb-1 dg-font-display text-[var(--accent-primary)]">
                   {match.playerWon ? '🏆 比賽勝利！' : '💔 惜敗收場'}
                 </div>
                 <div className="text-sm text-[var(--text-muted)]">
@@ -877,14 +879,14 @@ export const MatchView: React.FC<MatchViewProps> = ({
               <div className="flex items-center justify-center gap-6 py-3 px-4 rounded bg-black/35 border border-white/10">
                 <div>
                   <div className="text-xs text-amber-200">我方魔球隊</div>
-                  <div className="text-4xl font-black sd-font-display text-amber-300">
+                  <div className="text-4xl font-black dg-font-display text-amber-300">
                     {match.playerScore}
                   </div>
                 </div>
                 <span className="text-xl font-black text-white/40">:</span>
                 <div>
                   <div className="text-xs text-slate-300">{match.enemyTeam.name}</div>
-                  <div className="text-4xl font-black sd-font-display text-rose-300">
+                  <div className="text-4xl font-black dg-font-display text-rose-300">
                     {match.enemyScore}
                   </div>
                 </div>
@@ -916,7 +918,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
               <div className="flex flex-col gap-2">
                 <button
                   onClick={() => setShowSummary(true)}
-                  className="sd-btn w-full py-2.5 text-sm bg-[var(--bg-panel-alt)] text-[var(--accent-primary)] flex items-center justify-center gap-1.5"
+                  className="dg-btn w-full py-2.5 text-sm bg-[var(--bg-panel-alt)] text-[var(--accent-primary)] flex items-center justify-center gap-1.5"
                 >
                   <BarChart3 className="w-4 h-4" />
                   查看完整賽事摘要（Box Score）
@@ -924,7 +926,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
                 <button
                   onClick={onFinishMatch}
-                  className="sd-btn w-full py-3 text-base bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
+                  className="dg-btn w-full py-3 text-base bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
                 >
                   {match.playerWon
                     ? run.stage === 9 && !run.endlessMode
@@ -936,7 +938,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
             </div>
           ) : (
             /* Expanded Match Summary / Box Score View */
-            <div className="sd-panel max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border-2 border-[var(--accent-primary)]">
+            <div className="dg-panel max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border-2 border-[var(--accent-primary)]">
               <div className="px-4 py-3 border-b border-white/15 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="w-5 h-5 text-[var(--accent-primary)]" />
@@ -946,7 +948,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 </div>
                 <button
                   onClick={() => setShowSummary(false)}
-                  className="sd-btn px-3 py-1.5 text-xs bg-[var(--bg-panel-alt)] flex items-center gap-1"
+                  className="dg-btn px-3 py-1.5 text-xs bg-[var(--bg-panel-alt)] flex items-center gap-1"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   返回比數畫面
@@ -1114,13 +1116,13 @@ export const MatchView: React.FC<MatchViewProps> = ({
               <div className="px-4 py-3 border-t border-white/15 flex items-center justify-end gap-2">
                 <button
                   onClick={() => setShowSummary(false)}
-                  className="sd-btn px-4 py-2 text-xs bg-[var(--bg-panel-alt)]"
+                  className="dg-btn px-4 py-2 text-xs bg-[var(--bg-panel-alt)]"
                 >
                   返回比數畫面
                 </button>
                 <button
                   onClick={onFinishMatch}
-                  className="sd-btn px-5 py-2 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
+                  className="dg-btn px-5 py-2 text-sm bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black"
                 >
                   {match.playerWon
                     ? run.stage === 9 && !run.endlessMode
