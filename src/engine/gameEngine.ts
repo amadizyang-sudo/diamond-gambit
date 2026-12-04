@@ -28,6 +28,11 @@ import { DIFFICULTY_CONFIGS, ENEMY_MODELS } from '../data/enemies';
 import { createSeededRng } from '../utils/rng';
 import { resolveLineupSlotRole } from '../utils/positions';
 
+function getHalfInningLabel(playerIsHome: boolean | undefined, isPlayerOffense: boolean): '上' | '下' {
+  const isTop = playerIsHome ? !isPlayerOffense : isPlayerOffense;
+  return isTop ? '上' : '下';
+}
+
 export function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -216,8 +221,12 @@ export function initMatch(
   }));
 
   const maxEnergy = enemyTeam.quirkId === 'boss_closer_empire' ? 2 : 3;
+  // 每場比賽隨機決定先攻（客隊，打上半局）或後攻（主隊，打下半局）
+  const playerIsHome = rand() < 0.5;
+  const initialIsOff = !playerIsHome;
   const firstBatter = run.lineup[0];
   const firstIsSwissDh =
+    initialIsOff &&
     firstBatter?.passiveId === 'super_utility_swiss' &&
     resolveLineupSlotRole(firstBatter) === 'DH';
   const hasExtraDraw = run.lineup.some((b) => b.passiveId === 'team_extra_draw');
@@ -232,7 +241,8 @@ export function initMatch(
     enemyTeam,
     maxInnings: run.inningLength,
     inning: 1,
-    isPlayerOffense: true,
+    playerIsHome,
+    isPlayerOffense: initialIsOff,
     outs: 0,
     playerScore: 0,
     enemyScore: 0,
@@ -268,7 +278,7 @@ export function initMatch(
     cardsPlayedThisAb: 0,
     enemyActualPitch: rollPitchType(activeEnemyPitcher.fastballRate, rand),
     enemyBatterWeakness: rand() < 0.5 ? 'fastball' : 'breaking',
-    pitchRevealed: firstBatter?.passiveId === 'always_reveal_pitch',
+    pitchRevealed: initialIsOff && firstBatter?.passiveId === 'always_reveal_pitch',
     enemyActiveTactic: null,
     abMods: createEmptyAbMods(),
     autoSimMode: 'off',
@@ -278,7 +288,7 @@ export function initMatch(
       {
         id: 'log_start',
         inningText: '賽前',
-        text: `開球！對陣【${enemyTeam.name}】（${enemyTeam.quirkTitle}）`,
+        text: `開球！抽籤決定我方【${playerIsHome ? '後攻（主隊）' : '先攻（客隊）'}】對陣【${enemyTeam.name}】（${enemyTeam.quirkTitle}）`,
         isHighlight: true,
       },
     ],
@@ -1223,7 +1233,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
 
   newLogs.unshift({
     id: `log_${Date.now()}_${Math.random()}`,
-    inningText: `${match.inning}${isOff ? '上' : '下'}`,
+    inningText: `${match.inning}${getHalfInningLabel(match.playerIsHome, isOff)}`,
     text: `打出戰術卡【${isOff ? def.offName : def.defName}${card.upgraded ? '+' : ''}】`,
   });
 
@@ -1861,7 +1871,7 @@ export function resolveAtBat(
 
   const logEntry: PlayLogEntry = {
     id: `log_${Date.now()}_${Math.random()}`,
-    inningText: `${match.inning}${isOff ? '上' : '下'}`,
+    inningText: `${match.inning}${getHalfInningLabel(match.playerIsHome, isOff)}`,
     text: `${batter.name} → ${outcomeNameMap[outcome]}${runsScored > 0 ? `【+${runsScored} 分】` : ''}${bonusText}`,
     outcome,
     runsScored,
@@ -1961,7 +1971,9 @@ export function resolveAtBat(
     ? (match.enemyBatterIndex + 1) % match.enemyTeam.batters.length
     : match.enemyBatterIndex;
 
-  // === 檢查半局切換／比賽結束 ===
+  // === 檢查半局切換／比賽結束（支援主客場隨機先後攻與正規再見規則） ===
+  const playerIsHome = Boolean(match.playerIsHome);
+  const isTopHalf = playerIsHome ? !isOff : isOff;
   let nextInning = match.inning;
   let nextIsOff = isOff;
   let finished = false;
@@ -1969,12 +1981,26 @@ export function resolveAtBat(
   let nextAutoSimMode = match.autoSimMode;
   let nextAutoPause: string | null = null;
 
-  // 若下半局（敵方進攻）於最後一局以上反超前，直接再見結束
-  if (!isOff && match.inning >= match.maxInnings && enemyScore > playerScore) {
-    finished = true;
-    playerWon = false;
-    nextAutoSimMode = 'off';
-  } else if (newOuts >= 3) {
+  // 若下半局（後攻／主隊進攻）於最後一局以上反超前，直接再見結束！
+  if (!isTopHalf && match.inning >= match.maxInnings) {
+    const homeScore = playerIsHome ? playerScore : enemyScore;
+    const awayScore = playerIsHome ? enemyScore : playerScore;
+    if (homeScore > awayScore) {
+      finished = true;
+      playerWon = playerIsHome;
+      nextAutoSimMode = 'off';
+      newLogs.unshift({
+        id: `log_walkoff_${Date.now()}`,
+        inningText: `${match.inning}下`,
+        text: playerIsHome
+          ? `🎉 再見勝利！我方於 ${match.inning}局下 搶下超前分，直接收下勝利！`
+          : `💔 再見敗北！敵方於 ${match.inning}局下 超前比分，比賽結束。`,
+        isHighlight: true,
+      });
+    }
+  }
+
+  if (!finished && newOuts >= 3) {
     // 半局結束！
     newOuts = 0;
     newBases = { first: null, second: null, third: null };
@@ -1986,9 +2012,26 @@ export function resolveAtBat(
     newEnemyNextDebuff = 0;
 
     // 檢查比賽是否於半局交換時結束
-    if (isOff) {
-      // 上半局結束 → 換下半局守備（我方投球）
-      nextIsOff = false;
+    if (isTopHalf) {
+      // 上半局結束：若已達規定局數且後攻（主隊）已領先，免打下半局直接結束！
+      const homeScore = playerIsHome ? playerScore : enemyScore;
+      const awayScore = playerIsHome ? enemyScore : playerScore;
+      if (match.inning >= match.maxInnings && homeScore > awayScore) {
+        finished = true;
+        playerWon = playerIsHome;
+        nextAutoSimMode = 'off';
+        newLogs.unshift({
+          id: `log_home_skip_${Date.now()}`,
+          inningText: `${match.inning}上`,
+          text: playerIsHome
+            ? `🏆 主場提前收官！我方已領先，免打 ${match.inning}局下 直接獲勝！`
+            : `比賽結束！敵方主場已領先，免打 ${match.inning}局下。`,
+          isHighlight: true,
+        });
+      } else {
+        // 換同局下半（後攻隊伍進攻）
+        nextIsOff = playerIsHome;
+      }
     } else {
       // 下半局結束 → 檢查是否已打完規定局數且分出勝負
       if (match.inning >= match.maxInnings && playerScore !== enemyScore) {
@@ -1997,7 +2040,7 @@ export function resolveAtBat(
         nextAutoSimMode = 'off';
       } else {
         nextInning += 1;
-        nextIsOff = true;
+        nextIsOff = !playerIsHome;
         newEnemyRetalActive = false;
         inningScoresPlayer.push(0);
         inningScoresEnemy.push(0);
@@ -2013,7 +2056,7 @@ export function resolveAtBat(
         newBases = { first: null, second: ghostRunner, third: null };
         newLogs.unshift({
           id: `log_extra_${Date.now()}`,
-          inningText: `${nextInning}${nextIsOff ? '上' : '下'}`,
+          inningText: `${nextInning}${getHalfInningLabel(playerIsHome, nextIsOff)}`,
           text: `🔥 突破僵局延長賽！二壘跑者【${ghostRunner.name}】就位！`,
           isHighlight: true,
         });
@@ -2050,7 +2093,7 @@ export function resolveAtBat(
     newDiscard = d.discardPile;
     newLogs.unshift({
       id: `log_swiss_dh_${Date.now()}_${rng.next()}`,
-      inningText: `${nextInning}上`,
+      inningText: `${nextInning}${getHalfInningLabel(playerIsHome, nextIsOff)}`,
       text: `🔧【${nextBatter.name}】DH 戰術模式啟動：回復 +1 能量並抽 1 張牌！`,
       isHighlight: false,
     });

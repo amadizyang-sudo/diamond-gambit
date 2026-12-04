@@ -97,6 +97,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
   ]);
 
   const isOff = match.isPlayerOffense;
+  const playerIsHome = Boolean(match.playerIsHome);
+  const isTopHalf = playerIsHome ? !isOff : isOff;
   const currentBatter = isOff
     ? run.lineup[match.playerBatterIndex % run.lineup.length]
     : match.enemyTeam.batters[match.enemyBatterIndex % match.enemyTeam.batters.length];
@@ -188,32 +190,53 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  <tr className={`border-b border-white/10 ${isOff ? 'bg-orange-500/15' : ''}`}>
-                    <td className="text-left py-1.5 pr-2 font-bold text-amber-200 whitespace-nowrap">
-                      我方魔球隊
-                    </td>
-                    {Array.from({ length: inningsToShow }).map((_, i) => (
-                      <td key={i} className="py-1.5 px-1">
-                        {match.inningScoresPlayer[i] ?? '-'}
-                      </td>
-                    ))}
-                    <td className="py-1.5 pl-2 font-black text-base text-amber-300">
-                      {match.playerScore}
-                    </td>
-                  </tr>
-                  <tr className={!isOff ? 'bg-sky-500/15' : ''}>
-                    <td className="text-left py-1.5 pr-2 font-bold text-slate-200 whitespace-nowrap truncate max-w-[110px]">
-                      {match.enemyTeam.name}
-                    </td>
-                    {Array.from({ length: inningsToShow }).map((_, i) => (
-                      <td key={i} className="py-1.5 px-1">
-                        {match.inningScoresEnemy[i] ?? '-'}
-                      </td>
-                    ))}
-                    <td className="py-1.5 pl-2 font-black text-base text-rose-300">
-                      {match.enemyScore}
-                    </td>
-                  </tr>
+                  {(playerIsHome ? ['enemy', 'player'] : ['player', 'enemy']).map((side, rowIdx) => {
+                    const isPlayerRow = side === 'player';
+                    const isBattingRow = isPlayerRow ? isOff : !isOff;
+                    const scores = isPlayerRow ? match.inningScoresPlayer : match.inningScoresEnemy;
+                    const total = isPlayerRow ? match.playerScore : match.enemyScore;
+                    return (
+                      <tr
+                        key={side}
+                        className={`${rowIdx === 0 ? 'border-b border-white/10' : ''} ${
+                          isBattingRow ? (isPlayerRow ? 'bg-orange-500/15' : 'bg-sky-500/15') : ''
+                        }`}
+                      >
+                        <td
+                          className={`text-left py-1.5 pr-2 font-bold whitespace-nowrap ${
+                            isPlayerRow ? 'text-amber-200' : 'text-slate-200 truncate max-w-[130px]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <span
+                              className={`text-[9px] px-1 rounded font-black ${
+                                rowIdx === 0
+                                  ? 'bg-white/10 text-slate-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {rowIdx === 0 ? '先攻' : '後攻'}
+                            </span>
+                            <span className="truncate max-w-[95px]">
+                              {isPlayerRow ? '我方魔球隊' : match.enemyTeam.name}
+                            </span>
+                          </span>
+                        </td>
+                        {Array.from({ length: inningsToShow }).map((_, i) => (
+                          <td key={i} className="py-1.5 px-1">
+                            {scores[i] ?? '-'}
+                          </td>
+                        ))}
+                        <td
+                          className={`py-1.5 pl-2 font-black text-base ${
+                            isPlayerRow ? 'text-amber-300' : 'text-rose-300'
+                          }`}
+                        >
+                          {total}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -823,7 +846,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
               <div>
                 <div className="text-[10px] text-[var(--text-muted)]">局數 / 出局</div>
                 <div className="font-bold text-white">
-                  {match.inning}{isOff ? '上' : '下'} • {match.outs}出局
+                  {match.inning}{isTopHalf ? '上' : '下'} • {match.outs}出局
                 </div>
               </div>
               <div>

@@ -108,7 +108,8 @@ export const FieldDiamond: React.FC<FieldDiamondProps> = ({ match, activeBatter,
             : 'bg-sky-600/90 border-sky-300 text-white'
         }`}
       >
-        {match.inning}局{match.isPlayerOffense ? '上 • 我方進攻' : '下 • 我方守備'}
+        {match.inning}局{(match.playerIsHome ? !match.isPlayerOffense : match.isPlayerOffense) ? '上' : '下'} •{' '}
+        {match.isPlayerOffense ? '我方進攻' : '我方守備'}
       </div>
 
       {/* Mound & Plate quick label */}

@@ -321,7 +321,9 @@ export interface MatchState {
   enemyTeam: EnemyTeam;
   maxInnings: InningLength;
   inning: number;
-  isPlayerOffense: boolean; // Top = player bats? Actually Player is Home or Away; let's have Player bat Top or Bottom clearly: Top = Player Offense, Bottom = Player Defense so Player starts with action immediately!
+  /** true = 我方後攻（主隊，打下半局）；false = 我方先攻（客隊，打上半局） */
+  playerIsHome: boolean;
+  isPlayerOffense: boolean;
   outs: number;
   playerScore: number;
   enemyScore: number;
