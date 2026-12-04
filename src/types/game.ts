@@ -26,6 +26,9 @@ export type PitcherRole = 'SP' | 'RP' | 'CP';
 export type PitchType = 'fastball' | 'breaking';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary';
 
+/** 球團特訓徽章（每名球員最多 1 個） */
+export type TrainingBadge = 'model_contract' | 'tactic_commander' | 'clutch_master' | 'two_way_aura';
+
 export interface Batter {
   id: string;
   name: string;
@@ -43,11 +46,24 @@ export interface Batter {
   isAdvanced?: boolean;
   /** Whether this batter was converted to UT via the special training card */
   convertedToUt?: boolean;
+  /** 左右開弓特訓（單手打者轉為 S 且 CON +8） */
+  switchHitterTrained?: boolean;
+  /** 球探暗號特訓（站上二壘時全隊免費揭露 100% 敵投球路） */
+  stealSignTrained?: boolean;
+  /** 特訓徽章（最多 1 個） */
+  trainingBadge?: TrainingBadge;
+  /** 模範生合約減免金額（被其他徽章覆蓋時用以還原身價） */
+  modelContractDiscount?: number;
   /** Runtime slot role in lineup (C, IF, OF, or DH) */
   slotRole?: LineupSlotRole;
   /** Temporary bonus stats for current match */
   matchPowerBonus?: number;
   nextAbBonus?: number;
+  nextAbConBonus?: number;
+  /** Whether this batter entered the current match via pinch-hit */
+  pinchHitEntered?: boolean;
+  /** True only for the first at-bat immediately after entering via pinch-hit */
+  pinchHitFirstAb?: boolean;
 }
 
 export interface Pitcher {
@@ -64,6 +80,12 @@ export interface Pitcher {
   passiveId: string;
   passiveDesc: string;
   isAdvanced?: boolean;
+  /** 鋼鐵手臂肌力訓練（STA +25 且體力衰減閾值降至 25%） */
+  ironArmTrained?: boolean;
+  /** 特訓徽章（最多 1 個） */
+  trainingBadge?: TrainingBadge;
+  /** 模範生合約減免金額（被其他徽章覆蓋時用以還原身價） */
+  modelContractDiscount?: number;
   /** Runtime match state */
   currentStamina?: number;
   battersFacedThisEntry?: number;
@@ -91,6 +113,37 @@ export interface TacticCardInstance {
   defId: string;
   upgraded: boolean;
 }
+
+/** 球團特訓改造券（共 8 張） */
+export type TrainingVoucherId =
+  | 'V_UT_CONVERT'
+  | 'V_SWITCH_HITTER'
+  | 'V_STEAL_SIGN'
+  | 'V_IRON_ARM'
+  | 'V_BADGE_MODEL_CONTRACT'
+  | 'V_BADGE_TACTIC_COMMANDER'
+  | 'V_BADGE_CLUTCH_MASTER'
+  | 'V_BADGE_TWO_WAY_AURA';
+
+/** 特訓券可指定的對象類型 */
+export type VoucherTargetKind = 'batter' | 'pitcher';
+
+export interface TrainingVoucherDef {
+  id: TrainingVoucherId;
+  name: string;
+  price: number;
+  desc: string;
+  isBadge: boolean;
+  badgeType?: TrainingBadge;
+  /** 可指定的對象類型 */
+  targets: VoucherTargetKind[];
+}
+
+/** 特訓券指定目標（先發打者 / 板凳打者 / 投手） */
+export type VoucherTarget =
+  | { kind: 'lineup'; index: number }
+  | { kind: 'bench' }
+  | { kind: 'pitcher'; index: number };
 
 export type ModelCategory = 'mult' | 'rule' | 'economy' | 'pitching';
 
@@ -154,6 +207,19 @@ export interface TriggerStep {
   sourceName: string;
   type: 'add' | 'mult' | 'rule';
   label: string;
+  side?: 'off' | 'def';
+}
+
+export interface ClashSideBreakdown {
+  baseFormula: string;
+  baseValue: number;
+  addTotal: number;
+  multTotal: number;
+  guessMult: number;
+  finalValue: number;
+  statItems: string[];
+  addItems: string[];
+  multItems: string[];
 }
 
 export interface ClashCalculation {
@@ -172,6 +238,8 @@ export interface ClashCalculation {
   canSacFly: boolean;
   canBunt: boolean;
   pitchGuessLabel?: string;
+  offBreakdown: ClashSideBreakdown;
+  defBreakdown: ClashSideBreakdown;
 }
 
 export interface BaseRunners {
@@ -215,6 +283,8 @@ export interface ActiveAtBatModifiers {
   energyRefundOnBBOrK: boolean;
   drawOnBB: boolean;
   energyAllInUsed: number;
+  /** T10 代打奇兵：本打席解鎖／不消耗本場代打次數 */
+  freePinchHitUnlocked: boolean;
 }
 
 export interface PlayLogEntry {
@@ -337,8 +407,18 @@ export interface MatchState {
   playerBatterIndex: number;
   enemyBatterIndex: number;
 
+  /** 單場比賽用先發打線與板凳（代打僅影響本場，賽後自動還原原先發與板凳） */
+  matchLineup: Batter[];
+  matchBench: Batter | null;
+  /** 本場是否已消耗過關鍵代打（每場限 1 次，T10 可解鎖／免費化） */
+  pinchHitUsed: boolean;
+  /** 緊急捕手防呆標記（代打換下 C 且全隊無其他合法 C 補位時，守備基礎壓制力 -10） */
+  emergencyCatcher: boolean;
+
   playerPitchers: Pitcher[];
   activePlayerPitcherIdx: number;
+  /** 本場已更換牛棚次數（上限 3 次） */
+  pitcherSwitchesUsed: number;
   enemyPitchers: Pitcher[];
   activeEnemyPitcherIdx: number;
 
@@ -359,6 +439,8 @@ export interface MatchState {
   nextBatterPowerBonus: number;
   nextBatterMultBonus: number;
   enemyNextDebuff: number;
+  halfInningEnemyCtlAdd?: number;
+  halfInningTeamDefAdd?: number;
   enemyRunsSinceRetaliation: number;
   enemyRetaliationActive: boolean;
   bossCloserTriggered: boolean;
@@ -403,9 +485,9 @@ export interface ShopState {
   rerollCost: number;
   upgradeUsed: boolean;
   removeUsed: boolean;
-  /** 25% 機率刷出的高稀有「工具人轉型特訓（UT 資格證）」是否出現於本輪商店 */
-  utTrainingAvailable?: boolean;
-  utTrainingUsed?: boolean;
+  /** 本輪商店隨機刷出的球團特訓改造券（1 張，刷新時若未購買會重抽） */
+  trainingVoucher: TrainingVoucherDef | null;
+  trainingVoucherUsed: boolean;
   lastRewardBreakdown: {
     base: number;
     runDiff: number;
@@ -438,7 +520,8 @@ export interface RunState {
   redraftsLeft: number;
 
   lineup: Batter[]; // 9 batters (1C, 4IF, 3OF, 1DH) in batting order 1..9
-  pitchers: Pitcher[]; // 3 pitchers (1 SP, 2 RP/CP)
+  bench: Batter | null; // 1 bench batter (half-cost, team_* aura active, 1 pinch hit/match)
+  pitchers: Pitcher[]; // 4 pitchers (1 SP, 2 RP, 1 CP)
   models: SabermetricModel[]; // max 5
   deck: TacticCardInstance[];
 

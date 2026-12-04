@@ -6,13 +6,18 @@ import {
   RunState,
   SabermetricModel,
   TacticCardDef,
+  VoucherTarget,
 } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { ENEMY_MODELS, getEnemyForStage } from '../data/enemies';
+import {
+  TRAINING_BADGE_META,
+  checkVoucherBatterEligibility,
+  checkVoucherPitcherEligibility,
+} from '../data/vouchers';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
 import {
-  canConvertToUt,
   formatSlotBadge,
   planBatterReplacement,
   resolveLineupSlotRole,
@@ -39,14 +44,15 @@ import {
 interface ShopViewProps {
   run: RunState;
   onBuyModel: (model: SabermetricModel) => void;
-  onBuyBatter: (batter: Batter, replaceLineupIdx: number) => void;
+  onBuyBatter: (batter: Batter, replaceTarget: number | 'bench') => void;
   onBuyPitcher: (pitcher: Pitcher, replacePitcherIdx: number) => void;
   onBuyTactic: (tactic: TacticCardDef) => void;
   onUpgradeCard: (cardUid: string) => void;
   onRemoveCard: (cardUid: string) => void;
-  onConvertBatterToUt: (batterIdx: number) => void;
+  onApplyTrainingVoucher: (target: VoucherTarget) => void;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
   onChangeSlotRole: (batterIndex: number, targetRole: LineupSlotRole) => void;
+  onSwapWithBench: (lineupIdx: number) => void;
   onAutoArrangeLineup: (style: LineupStyle) => void;
   onRerollShop: () => void;
   onNextMatch: () => void;
@@ -70,9 +76,10 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onBuyTactic,
   onUpgradeCard,
   onRemoveCard,
-  onConvertBatterToUt,
+  onApplyTrainingVoucher,
   onReorderBatter,
   onChangeSlotRole,
+  onSwapWithBench,
   onAutoArrangeLineup,
   onRerollShop,
   onNextMatch,
@@ -81,16 +88,24 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [activeTab, setActiveTab] = useState<ShopTab>('freeAgents');
   const [pendingBatter, setPendingBatter] = useState<Batter | null>(null);
   const [pendingPitcher, setPendingPitcher] = useState<Pitcher | null>(null);
-  const [facilityMode, setFacilityMode] = useState<'upgrade' | 'remove' | 'utConvert' | null>(null);
+  const [facilityMode, setFacilityMode] = useState<'upgrade' | 'remove' | 'voucher' | null>(null);
   const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   const nextEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
-  const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers);
+  const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers, run.bench);
   const reward = shop.lastRewardBreakdown;
-  const hasUtCardReady = Boolean(shop.utTrainingAvailable && !shop.utTrainingUsed);
-  const hasConvertibleBatter = run.lineup.some((b) => canConvertToUt(b));
+  const voucher = shop.trainingVoucher ?? null;
+  const hasVoucherReady = Boolean(voucher && !shop.trainingVoucherUsed);
+  const hasEligibleVoucherTarget = Boolean(
+    voucher &&
+      ((voucher.targets.includes('batter') &&
+        (run.lineup.some((b) => checkVoucherBatterEligibility(voucher, b).ok) ||
+          (run.bench ? checkVoucherBatterEligibility(voucher, run.bench).ok : false))) ||
+        (voucher.targets.includes('pitcher') &&
+          run.pitchers.some((p) => checkVoucherPitcherEligibility(voucher, p).ok)))
+  );
 
   const tabs: {
     id: ShopTab;
@@ -119,10 +134,10 @@ export const ShopView: React.FC<ShopViewProps> = ({
     },
     {
       id: 'facility',
-      label: hasUtCardReady ? '球團訓練設施 ★' : '球團訓練設施',
-      badge: `${(shop.upgradeUsed ? 0 : 1) + (shop.removeUsed ? 0 : 1) + (hasUtCardReady ? 1 : 0)}`,
+      label: hasVoucherReady ? '球團訓練設施 ★' : '球團訓練設施',
+      badge: `${(shop.upgradeUsed ? 0 : 1) + (shop.removeUsed ? 0 : 1) + (hasVoucherReady ? 1 : 0)}`,
       icon: <Wrench className="w-4 h-4" />,
-      highlight: hasUtCardReady,
+      highlight: hasVoucherReady,
     },
   ];
 
@@ -467,41 +482,52 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 </button>
               </div>
 
-              {/* 25% 機率隨機刷出之高稀有特殊功能卡：工具人轉型特訓 */}
-              {shop.utTrainingAvailable ? (
+              {/* 本輪隨機刷出之球團特訓改造券（8 選 1，球探刷新若未購買會重抽） */}
+              {voucher ? (
                 <button
-                  disabled={Boolean(shop.utTrainingUsed) || run.gold < 6 || !hasConvertibleBatter}
-                  onClick={() => setFacilityMode('utConvert')}
+                  disabled={
+                    Boolean(shop.trainingVoucherUsed) ||
+                    run.gold < voucher.price ||
+                    !hasEligibleVoucherTarget
+                  }
+                  onClick={() => setFacilityMode('voucher')}
                   className="dg-btn w-full p-4 text-left bg-gradient-to-r from-cyan-950/75 via-teal-950/60 to-amber-950/45 border-cyan-400/70 text-cyan-100 flex flex-col gap-1.5 ring-1 ring-cyan-400/40"
                 >
                   <div className="flex items-center justify-between w-full gap-2">
                     <span className="font-black text-sm flex items-center gap-1.5 flex-wrap">
                       <Award className="w-4 h-4 text-cyan-300" />
-                      <span>工具人轉型特訓（UT 資格證）</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-300/60 text-cyan-200 font-black">
-                        稀有功能卡
+                      <span>{voucher.name}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border font-black ${
+                          voucher.isBadge
+                            ? 'bg-amber-500/25 border-amber-300/60 text-amber-200'
+                            : 'bg-cyan-500/25 border-cyan-300/60 text-cyan-200'
+                        }`}
+                      >
+                        {voucher.isBadge ? '特訓徽章（每人限 1）' : '永久特訓券'}
                       </span>
                     </span>
                     <span className="font-mono font-black text-amber-300 shrink-0">
-                      {shop.utTrainingUsed
-                        ? '已使用'
-                        : !hasConvertibleBatter
-                        ? '無可轉職對象'
-                        : '6G'}
+                      {shop.trainingVoucherUsed
+                        ? '已購買'
+                        : !hasEligibleVoucherTarget
+                        ? '無適用對象'
+                        : `${voucher.price}G`}
                     </span>
                   </div>
                   <p className="text-xs text-cyan-100/85 font-normal leading-relaxed">
-                    挑選 1 名 <strong className="text-white">IF 或 OF</strong> 打者進行多守位特訓，永久轉職為{' '}
-                    <strong className="text-cyan-300">UT★</strong>（可自由調度於 IF / OF / DH），保留原本被動，身價{' '}
-                    <strong className="text-amber-300">+1G</strong>（捕手 C 與純 DH 不可使用）。
+                    {voucher.desc}
+                    {voucher.isBadge && (
+                      <span className="text-amber-200/90 ml-1">
+                        （覆蓋舊徽章有效；日後賣出帶徽章球員額外退還 +2G 培訓補償）
+                      </span>
+                    )}
                   </p>
                 </button>
               ) : (
                 <div className="p-2.5 rounded bg-black/25 border border-white/10 text-[11px] text-[var(--text-muted)] flex items-center gap-2">
                   <Award className="w-3.5 h-3.5 text-cyan-400/70 shrink-0" />
-                  <span>
-                    本輪未刷出高稀有「工具人轉型特訓（UT 資格證）」（每次進入或球探刷新有 25% 機率出現）。
-                  </span>
+                  <span>本輪無特訓改造券，可點擊上方「重新球探刷新」抽取。</span>
                 </div>
               )}
             </div>
@@ -654,6 +680,14 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       <span className="text-[10px] text-slate-300 shrink-0">
                         ({b.bats === 'S' ? '兩' : b.bats === 'L' ? '左' : '右'})
                       </span>
+                      {b.trainingBadge && (
+                        <span
+                          title={TRAINING_BADGE_META[b.trainingBadge].desc}
+                          className={`text-[9px] px-1 rounded border font-bold shrink-0 ${TRAINING_BADGE_META[b.trainingBadge].badgeClass}`}
+                        >
+                          {TRAINING_BADGE_META[b.trainingBadge].short}
+                        </span>
+                      )}
                     </div>
 
                     {/* Enlarged Color-Coded Batter Stats */}
@@ -670,6 +704,26 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300" title="速度 SPD">
                         S<span className="text-[13px] ml-0.5">{b.spd}</span>
                       </span>
+                      {run.bench && (
+                        <button
+                          type="button"
+                          draggable={false}
+                          disabled={!planBatterReplacement(run.lineup, idx, run.bench)}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSwapWithBench(idx);
+                          }}
+                          title={
+                            planBatterReplacement(run.lineup, idx, run.bench)
+                              ? `與板凳【${run.bench.name}】互換先發`
+                              : '守位編制不符，無法直接互換'
+                          }
+                          className="dg-btn px-1 py-0.5 text-[9px] font-sans bg-indigo-500/20 border-indigo-400/50 text-indigo-200"
+                        >
+                          ⇄凳
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -677,9 +731,51 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </div>
           </div>
 
+          {/* Bench Batter Slot */}
+          {run.bench && (
+            <div className="pt-2 border-t border-white/15 space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-black text-indigo-300">板凳奇兵（1 Bench）</span>
+                <span className="text-[10px] font-mono text-indigo-200">
+                  半價計薪 {Math.floor(run.bench.cost * 0.5)}G
+                </span>
+              </div>
+              <div
+                className="px-2 py-1.5 rounded bg-indigo-950/35 border border-indigo-400/35 flex flex-wrap items-center justify-between gap-1.5"
+                title={run.bench.passiveDesc}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="px-1.5 py-0.2 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 text-[9px] font-black shrink-0">
+                    BENCH
+                  </span>
+                  <span className={`px-1 py-0.2 rounded border text-[9px] font-black shrink-0 ${POS_BADGE[run.bench.position]}`}>
+                    {run.bench.convertedToUt ? 'UT★' : run.bench.position}
+                  </span>
+                  <span className="font-bold text-xs text-white truncate max-w-[115px]">
+                    {run.bench.name}
+                  </span>
+                  {run.bench.trainingBadge && (
+                    <span
+                      title={TRAINING_BADGE_META[run.bench.trainingBadge].desc}
+                      className={`text-[9px] px-1 rounded border font-bold shrink-0 ${TRAINING_BADGE_META[run.bench.trainingBadge].badgeClass}`}
+                    >
+                      {TRAINING_BADGE_META[run.bench.trainingBadge].short}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 font-mono text-xs font-black shrink-0 ml-auto">
+                  <span className="px-1 py-0.5 rounded bg-amber-500/15 text-amber-300">C{run.bench.con}</span>
+                  <span className="px-1 py-0.5 rounded bg-sky-500/15 text-sky-300">E{run.bench.eye}</span>
+                  <span className="px-1 py-0.5 rounded bg-rose-500/15 text-rose-400">P{run.bench.pwr}</span>
+                  <span className="px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300">S{run.bench.spd}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Pitching Staff Right Below Lineup */}
           <div className="pt-2 border-t border-white/15 space-y-1.5">
-            <div className="text-xs font-black text-sky-300">目前投手輪值與牛棚</div>
+            <div className="text-xs font-black text-sky-300">目前投手輪值與牛棚（{run.pitchers.length} 人）</div>
             {run.pitchers.map((p, idx) => (
               <div
                 key={`${p.id}_${idx}`}
@@ -694,6 +790,19 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   <span className="text-[10px] text-slate-300">
                     ({p.throws === 'L' ? '左投' : '右投'})
                   </span>
+                  {p.ironArmTrained && (
+                    <span className="text-[9px] px-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 shrink-0">
+                      💪鐵臂
+                    </span>
+                  )}
+                  {p.trainingBadge && (
+                    <span
+                      title={TRAINING_BADGE_META[p.trainingBadge].desc}
+                      className={`text-[9px] px-1 rounded border font-bold shrink-0 ${TRAINING_BADGE_META[p.trainingBadge].badgeClass}`}
+                    >
+                      {TRAINING_BADGE_META[p.trainingBadge].short}
+                    </span>
+                  )}
                 </div>
 
                 {/* Enlarged Color-Coded Pitcher Stats */}
@@ -737,6 +846,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
               )}
             </p>
             <div className="space-y-1.5 max-h-[55vh] overflow-y-auto">
+              {/* 直接簽入／替換板凳席（不限守位） */}
+              <button
+                onClick={() => {
+                  onBuyBatter(pendingBatter, 'bench');
+                  setPendingBatter(null);
+                }}
+                className="dg-btn w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs bg-indigo-950/65 border-indigo-400/70 hover:bg-indigo-900/75"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/35 border border-indigo-300/60 text-indigo-100 text-[10px] font-black shrink-0">
+                    BENCH 板凳席
+                  </span>
+                  <span className="font-bold text-white truncate">
+                    {run.bench ? `替換板凳【${run.bench.name}】` : '放入空板凳席'}
+                  </span>
+                  {run.bench?.trainingBadge && (
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-400/60 text-amber-200 font-bold">
+                      含徽章補償 → 退回 +3G
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] text-indigo-200 shrink-0 font-mono">
+                  半價計薪 {Math.floor(pendingBatter.cost * 0.5)}G
+                </span>
+              </button>
+
               {run.lineup.map((existing, idx) => {
                 const role = resolveLineupSlotRole(existing);
                 const plan = planBatterReplacement(run.lineup, idx, pendingBatter);
@@ -759,7 +894,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between w-full gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
                         <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
                         <span
                           className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${
@@ -769,6 +904,11 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           {formatSlotBadge(existing)}
                         </span>
                         <span className="font-bold text-white truncate">{existing.name}</span>
+                        {existing.trainingBadge && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-400/60 text-amber-200 font-bold">
+                            含徽章補償 → 退回 +3G
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0">
                         <span className="text-amber-300">C{existing.con}</span>
@@ -821,9 +961,16 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   className="dg-btn w-full p-2.5 text-left flex items-center justify-between text-xs bg-sky-950/60 border-sky-400/50 hover:bg-sky-900/70"
                 >
                   <div>
-                    <span className="font-bold text-white">
-                      [{idx === 0 ? '先發 SP' : `牛棚 #${idx}`}] {existing.name}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-white">
+                        [{idx === 0 ? '先發 SP' : `牛棚 #${idx}`}] {existing.name}
+                      </span>
+                      {existing.trainingBadge && (
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-400/60 text-amber-200 font-bold">
+                          含徽章補償 → 退回 +3G
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[10px] text-slate-300">{existing.passiveDesc}</div>
                   </div>
                   <div className="flex items-center gap-1.5 font-mono text-xs font-black">
@@ -903,69 +1050,164 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       )}
 
-      {/* Modal: Facility Convert IF/OF Batter to UT★ (6G, +1G Cost) */}
-      {facilityMode === 'utConvert' && (
+      {/* Modal: Facility Apply Training Voucher */}
+      {facilityMode === 'voucher' && voucher && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="dg-panel max-w-xl w-full max-h-[82vh] flex flex-col overflow-hidden p-4 space-y-3">
             <div>
               <h3 className="font-black text-base text-cyan-300 flex items-center gap-1.5">
                 <Award className="w-4 h-4" />
-                工具人轉型特訓（6G）— 選擇 1 名 IF / OF 打者轉職為 UT★
+                {voucher.name}（{voucher.price}G）— 選擇套用對象
               </h3>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                轉職後永久可守 <strong className="text-white">IF / OF / DH</strong>、保留原被動技能、附上{' '}
-                <strong className="text-cyan-300">UT★</strong> 特殊標示，且身價{' '}
-                <strong className="text-amber-300">+1G</strong>。捕手 (C)、純 DH 與已是 UT 者不可轉職。
+              <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
+                {voucher.desc}
+                {voucher.isBadge && (
+                  <span className="text-amber-300 block mt-0.5">
+                    ※ 每名球員最多持有 1 個徽章；覆蓋舊徽章時若原為「模範生合約」將自動還原身價。
+                  </span>
+                )}
               </p>
             </div>
             <div className="space-y-1.5 overflow-y-auto flex-1 pr-1">
-              {run.lineup.map((b, idx) => {
-                const role = resolveLineupSlotRole(b);
-                const eligible = canConvertToUt(b);
-                const reason =
-                  b.position === 'UT'
-                    ? '已是 UT 工具人'
-                    : b.position === 'C'
-                    ? '捕手專職不可轉職'
-                    : b.position === 'DH'
-                    ? '純 DH 不可轉職'
-                    : '';
-                return (
-                  <button
-                    key={`${b.id}_${idx}`}
-                    disabled={!eligible}
-                    onClick={() => {
-                      onConvertBatterToUt(idx);
-                      setFacilityMode(null);
-                    }}
-                    className={`dg-btn w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs ${
-                      eligible
-                        ? 'bg-cyan-950/55 border-cyan-400/60 hover:bg-cyan-900/65'
-                        : 'bg-black/30 opacity-40'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
-                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_BADGE[role]}`}>
-                          {formatSlotBadge(b)}
-                        </span>
-                        <span className="font-bold text-white">{b.name}</span>
-                        {eligible ? (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-black">
-                            {b.position} → UT★ • 身價 {b.cost}G→{b.cost + 1}G
+              {voucher.targets.includes('batter') && (
+                <>
+                  {run.lineup.map((b, idx) => {
+                    const role = resolveLineupSlotRole(b);
+                    const check = checkVoucherBatterEligibility(voucher, b);
+                    return (
+                      <button
+                        key={`${b.id}_${idx}`}
+                        disabled={!check.ok}
+                        onClick={() => {
+                          onApplyTrainingVoucher({ kind: 'lineup', index: idx });
+                          setFacilityMode(null);
+                        }}
+                        className={`dg-btn w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs ${
+                          check.ok
+                            ? 'bg-cyan-950/55 border-cyan-400/60 hover:bg-cyan-900/65'
+                            : 'bg-black/30 opacity-40'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono font-bold text-amber-300">#{idx + 1}</span>
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_BADGE[role]}`}>
+                              {formatSlotBadge(b)}
+                            </span>
+                            <span className="font-bold text-white">{b.name}</span>
+                            <span className="text-[10px] text-slate-300">
+                              ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左打' : '右打'} • {b.cost}G)
+                            </span>
+                            {!check.ok && check.reason && (
+                              <span className="text-[10px] text-rose-300">{check.reason}</span>
+                            )}
+                            {check.ok && check.overwriteBadge && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-200 font-bold">
+                                ⚠️ 將覆蓋【{TRAINING_BADGE_META[check.overwriteBadge].name}】
+                                {check.overwriteBadge === 'model_contract' ? '（還原身價）' : ''}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                            {b.passiveDesc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {run.bench && (() => {
+                    const b = run.bench;
+                    const check = checkVoucherBatterEligibility(voucher, b);
+                    return (
+                      <button
+                        key={`bench_${b.id}`}
+                        disabled={!check.ok}
+                        onClick={() => {
+                          onApplyTrainingVoucher({ kind: 'bench' });
+                          setFacilityMode(null);
+                        }}
+                        className={`dg-btn w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs ${
+                          check.ok
+                            ? 'bg-indigo-950/60 border-indigo-400/60 hover:bg-indigo-900/70'
+                            : 'bg-black/30 opacity-40'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 text-[10px] font-black">
+                              BENCH
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${POS_BADGE[b.position]}`}>
+                              {b.convertedToUt ? 'UT★' : b.position}
+                            </span>
+                            <span className="font-bold text-white">{b.name}</span>
+                            <span className="text-[10px] text-slate-300">
+                              ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左打' : '右打'} • {b.cost}G)
+                            </span>
+                            {!check.ok && check.reason && (
+                              <span className="text-[10px] text-rose-300">{check.reason}</span>
+                            )}
+                            {check.ok && check.overwriteBadge && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-200 font-bold">
+                                ⚠️ 將覆蓋【{TRAINING_BADGE_META[check.overwriteBadge].name}】
+                                {check.overwriteBadge === 'model_contract' ? '（還原身價）' : ''}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                            {b.passiveDesc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })()}
+                </>
+              )}
+
+              {voucher.targets.includes('pitcher') &&
+                run.pitchers.map((p, idx) => {
+                  const check = checkVoucherPitcherEligibility(voucher, p);
+                  return (
+                    <button
+                      key={`${p.id}_${idx}`}
+                      disabled={!check.ok}
+                      onClick={() => {
+                        onApplyTrainingVoucher({ kind: 'pitcher', index: idx });
+                        setFacilityMode(null);
+                      }}
+                      className={`dg-btn w-full p-2.5 text-left flex items-center justify-between gap-2 text-xs ${
+                        check.ok
+                          ? 'bg-sky-950/60 border-sky-400/60 hover:bg-sky-900/70'
+                          : 'bg-black/30 opacity-40'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-200 text-[10px] font-black">
+                            {idx === 0 ? 'SP' : p.role}
                           </span>
-                        ) : (
-                          <span className="text-[10px] text-rose-300">{reason}</span>
-                        )}
+                          <span className="font-bold text-white">{p.name}</span>
+                          <span className="text-[10px] text-slate-300">
+                            (STA {p.sta} • {p.cost}G)
+                          </span>
+                          {!check.ok && check.reason && (
+                            <span className="text-[10px] text-rose-300">{check.reason}</span>
+                          )}
+                          {check.ok && check.overwriteBadge && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-200 font-bold">
+                              ⚠️ 將覆蓋【{TRAINING_BADGE_META[check.overwriteBadge].name}】
+                              {check.overwriteBadge === 'model_contract' ? '（還原身價）' : ''}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                          {p.passiveDesc}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                        {b.passiveDesc}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
             </div>
             <button
               onClick={() => setFacilityMode(null)}

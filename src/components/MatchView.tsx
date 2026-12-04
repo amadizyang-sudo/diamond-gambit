@@ -10,12 +10,16 @@ import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { ENEMY_MODELS } from '../data/enemies';
 import {
   calculateClash,
+  getActiveMatchBench,
+  getActiveMatchLineup,
   getEnemyBatterScoutClue,
   getEnemyBatterWeakness,
   getEnemyPitchScoutNote,
+  getPinchHitAvailability,
   getTeamTotalCost,
   isEnemyBatterWeaknessKnown,
 } from '../engine/gameEngine';
+import { TRAINING_BADGE_META } from '../data/vouchers';
 import { resolveLineupSlotRole } from '../utils/positions';
 import { FieldDiamond } from './FieldDiamond';
 import { ProbabilityBar } from './ProbabilityBar';
@@ -43,6 +47,7 @@ interface MatchViewProps {
   onPlayCard: (cardUid: string) => void;
   onResolveAtBat: (approach: OffenseApproach | DefenseApproach) => void;
   onSwitchPitcher: (pitcherIdx: number) => void;
+  onPinchHit: () => void;
   onSetAutoSimMode: (mode: AutoSimMode) => void;
   onDismissAutoPause: (nextMode: AutoSimMode) => void;
   onFinishMatch: () => void;
@@ -67,6 +72,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
   onPlayCard,
   onResolveAtBat,
   onSwitchPitcher,
+  onPinchHit,
   onSetAutoSimMode,
   onDismissAutoPause,
   onFinishMatch,
@@ -111,8 +117,10 @@ export const MatchView: React.FC<MatchViewProps> = ({
   const isOff = match.isPlayerOffense;
   const playerIsHome = Boolean(match.playerIsHome);
   const isTopHalf = playerIsHome ? !isOff : isOff;
+  const activeLineup = getActiveMatchLineup(run, match);
+  const activeBench = getActiveMatchBench(run, match);
   const currentBatter = isOff
-    ? run.lineup[match.playerBatterIndex % run.lineup.length]
+    ? activeLineup[match.playerBatterIndex % activeLineup.length]
     : match.enemyTeam.batters[match.enemyBatterIndex % match.enemyTeam.batters.length];
 
   const currentPitcher = isOff
@@ -123,6 +131,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
   const myPitcherStaPct = Math.round(
     ((myActivePitcher.currentStamina ?? myActivePitcher.sta) / Math.max(1, myActivePitcher.sta)) * 100
   );
+  const myPitcherWarnThreshold = myActivePitcher.ironArmTrained ? 25 : 35;
   const enemyPitcher = match.enemyPitchers[match.activeEnemyPitcherIdx];
   const enemyPitcherStaPct = Math.round(
     ((enemyPitcher.currentStamina ?? enemyPitcher.sta) / Math.max(1, enemyPitcher.sta)) * 100
@@ -135,6 +144,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       : null;
 
   const isFogQuirk = match.enemyTeam.quirkId === 'knuckle_fog' && !match.pitchRevealed;
+  const secondBaseSignSteal = isOff && Boolean(match.bases.second?.stealSignTrained);
   const recentEnemyPitches = (match.enemyPitchHistory ?? []).slice(-3);
   const enemyPitchScoutNote = getEnemyPitchScoutNote(enemyPitcher, match.enemyPitchHistory ?? [], match.bases);
   const enemyWeaknessKnown = !isOff
@@ -142,8 +152,11 @@ export const MatchView: React.FC<MatchViewProps> = ({
     : false;
   const enemyActualWeakness = !isOff ? getEnemyBatterWeakness(match, currentBatter.id) : 'fastball';
   const enemyBatterClue = !isOff ? getEnemyBatterScoutClue(currentBatter) : '';
-  const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers);
+  const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers, run.bench);
   const inningsToShow = Math.max(match.maxInnings, match.inning);
+  const pinchHitAvail = getPinchHitAvailability(run);
+  const canPinchHit = pinchHitAvail.allowed;
+  const remainingBullpenSwitches = Math.max(0, 3 - (match.pitcherSwitchesUsed ?? 0));
 
   // 壘包文字摘要（供 AUTO 暫停視窗使用）
   const baseNames: string[] = [];
@@ -390,9 +403,9 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 </div>
                 <div className="mt-1.5 flex items-center justify-between gap-1 text-[11px] flex-wrap">
                   <span className="text-[var(--text-muted)]">配球情報：</span>
-                  {match.pitchRevealed || match.abMods.revealPitch ? (
+                  {match.pitchRevealed || match.abMods.revealPitch || secondBaseSignSteal ? (
                     <span className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-400 text-emerald-200 font-black">
-                      🔍 100% 鎖定：{match.enemyActualPitch === 'fastball' ? '速球 (Fastball)' : '變化球 (Breaking)'}
+                      🔍 100% 鎖定{secondBaseSignSteal ? '(二壘暗號)' : ''}：{match.enemyActualPitch === 'fastball' ? '速球 (Fastball)' : '變化球 (Breaking)'}
                     </span>
                   ) : isFogQuirk ? (
                     <span className="text-purple-300 font-bold">🌫️ 蝴蝶球迷霧 (??% / ??%)</span>
@@ -467,13 +480,18 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   <div className="flex-1 h-2 rounded bg-black/50 overflow-hidden">
                     <div
                       className={`h-full transition-all ${
-                        myPitcherStaPct >= 35 ? 'bg-sky-400' : 'bg-rose-500'
+                        myPitcherStaPct >= myPitcherWarnThreshold ? 'bg-sky-400' : 'bg-rose-500'
                       }`}
                       style={{ width: `${myPitcherStaPct}%` }}
                     />
                   </div>
                   <span className="text-[10px] font-mono">{myPitcherStaPct}%</span>
                 </div>
+                {match.emergencyCatcher && (
+                  <div className="mt-1.5 px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-bold">
+                    ⚠️ 緊急捕手代守中：本場守備基礎壓制力 -10
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -595,6 +613,40 @@ export const MatchView: React.FC<MatchViewProps> = ({
               >
                 🏏 戰術短打 <span className="text-[10px]">{match.bases.third && match.outs < 2 ? '(強迫取分!)' : '(SAC/內安)'}</span>
               </button>
+              {activeBench && (
+                <button
+                  onClick={() => {
+                    setHoveredApproach(undefined);
+                    onPinchHit();
+                  }}
+                  disabled={!canPinchHit}
+                  className={`dg-btn px-3 py-2 text-xs flex items-center gap-1 ${
+                    match.abMods.freePinchHitUnlocked
+                      ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-black ring-2 ring-amber-300'
+                      : 'bg-gradient-to-b from-indigo-500 to-indigo-700 text-white'
+                  }`}
+                  title={
+                    !canPinchHit && pinchHitAvail.reason
+                      ? `目前無法代打：${pinchHitAvail.reason}`
+                      : `換上板凳奇兵【${activeBench.name}】(CON ${activeBench.con}/EYE ${activeBench.eye}/PWR ${activeBench.pwr}/SPD ${activeBench.spd}) 代打！每場限 1 次（T10 可免費解鎖）${
+                          pinchHitAvail.isEmergencyCatcher ? '｜⚠️ 將啟動緊急捕手（守備壓制 -10）' : ''
+                        }`
+                  }
+                >
+                  ⚾ {match.abMods.freePinchHitUnlocked ? '免費代打' : '關鍵代打'}：{activeBench.name}{' '}
+                  <span className="text-[10px] opacity-90">
+                    {!canPinchHit && pinchHitAvail.reason
+                      ? `(${pinchHitAvail.reason})`
+                      : pinchHitAvail.isEmergencyCatcher
+                      ? '(緊急捕手 -10)'
+                      : match.abMods.freePinchHitUnlocked
+                      ? '(T10!)'
+                      : match.pinchHitUsed
+                      ? '(已用)'
+                      : '(1/1)'}
+                  </span>
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -646,7 +698,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 className="dg-btn px-3 py-2 text-xs bg-amber-500 text-slate-950 flex items-center gap-1"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>牛棚換投</span>
+                <span>牛棚換投 ({remainingBullpenSwitches}/3)</span>
               </button>
             </div>
           </>
@@ -656,14 +708,16 @@ export const MatchView: React.FC<MatchViewProps> = ({
       {/* Bullpen Switch Drawer (Defense only) */}
       {!isOff && showBullpen && (
         <div className="dg-panel-alt p-2.5 flex flex-wrap items-center gap-2 border-amber-400/50">
-          <span className="text-xs font-bold text-amber-300 mr-1">選擇登板投手（免消耗能量）：</span>
+          <span className="text-xs font-bold text-amber-300 mr-1">
+            選擇登板投手（免消耗能量・本場剩餘換投 {remainingBullpenSwitches}/3 次）：
+          </span>
           {match.playerPitchers.map((p, idx) => {
             const isActive = idx === match.activePlayerPitcherIdx;
             const staPct = Math.round(((p.currentStamina ?? p.sta) / p.sta) * 100);
             return (
               <button
                 key={p.id}
-                disabled={isActive || p.usedInMatch}
+                disabled={isActive || p.usedInMatch || remainingBullpenSwitches <= 0}
                 onClick={() => {
                   onSwitchPitcher(idx);
                   setShowBullpen(false);
@@ -759,7 +813,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
             <span className="text-[10px] text-[var(--text-muted)]">1C·4IF·3OF·1DH</span>
           </div>
           <div className="space-y-1">
-            {run.lineup.map((b, idx) => {
+            {activeLineup.map((b, idx) => {
               const curIdx = match.playerBatterIndex % 9;
               const isCurrent = isOff && idx === curIdx;
               const isOnDeck = isOff && idx === (curIdx + 1) % 9;
@@ -790,6 +844,14 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     <span className={`truncate ${isCurrent ? 'font-black text-amber-200' : ''}`}>
                       {b.name}
                     </span>
+                    {b.trainingBadge && (
+                      <span
+                        title={TRAINING_BADGE_META[b.trainingBadge].desc}
+                        className={`text-[8px] px-1 rounded border font-bold shrink-0 ${TRAINING_BADGE_META[b.trainingBadge].badgeClass}`}
+                      >
+                        {TRAINING_BADGE_META[b.trainingBadge].short}
+                      </span>
+                    )}
                     {isCurrent && (
                       <span className="text-[9px] px-1 rounded bg-amber-400 text-slate-950 font-black shrink-0">
                         打擊中
@@ -811,6 +873,34 @@ export const MatchView: React.FC<MatchViewProps> = ({
               );
             })}
           </div>
+          {activeBench && (
+            <div className="pt-1.5 mt-1 border-t border-white/10">
+              <div
+                className="px-2 py-1 rounded text-[11px] flex items-center justify-between gap-1 border bg-indigo-950/35 border-indigo-400/35 text-indigo-100"
+                title={`板凳奇兵：${activeBench.name} — ${activeBench.passiveDesc}`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[9px] px-1 rounded bg-indigo-500/35 border border-indigo-400/60 text-indigo-200 font-black shrink-0">
+                    板凳
+                  </span>
+                  <span className="truncate font-bold">{activeBench.name}</span>
+                  {activeBench.trainingBadge && (
+                    <span
+                      title={TRAINING_BADGE_META[activeBench.trainingBadge].desc}
+                      className={`text-[8px] px-1 rounded border font-bold shrink-0 ${TRAINING_BADGE_META[activeBench.trainingBadge].badgeClass}`}
+                    >
+                      {TRAINING_BADGE_META[activeBench.trainingBadge].short}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 font-mono text-[10px] font-black shrink-0">
+                  <span className="text-amber-300">C{activeBench.con}</span>
+                  <span className="text-rose-400">P{activeBench.pwr}</span>
+                  <span className="text-emerald-300">S{activeBench.spd}</span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Center: Dual-Sided Tactic Hand */}

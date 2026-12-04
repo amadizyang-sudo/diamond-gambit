@@ -45,7 +45,7 @@
 | A08 | 百轟重砲手 | 核爆四棒 | IF | R | 盲砲重擊 | 8 | 48 | 55 | 98 | 35 | `hr_team_buff` | 擊出全壘打時，全隊本場剩餘打席威力永久 +15 |
 | A09 | 被釋出的老球皮 | 2G 魔球神偷 | IF | R | 底薪撿漏 | 2 | 66 | 76 | 42 | 55 | `bargain_lefty_killer` | 身價僅 2G（完美吃滿低價模型），面對左投倍率 ×1.6 |
 | A10 | 左右重砲手 | 戰術連段砲 | OF | S | 左右開弓 | 8 | 66 | 64 | 88 | 58 | `cards_played_mult` | 本打席每打出 1 張戰術牌，進攻倍率額外 +0.25x |
-| A11 | 草根二刀流菜鳥 | 三振蓄能 | OF | R | 二刀流奇才 | 5 | 64 | 60 | 68 | 70 | `k_powers_batter` | 每次我方守備抓下三振，本場他自身威力永久 +15 |
+| A11 | 草根二刀流菜鳥 | 三振蓄能 | OF | R | 二刀流奇才 | 5 | 64 | 60 | 74 | 70 | `k_powers_batter` | 每次我方守備 K，本場自身威力永久 +20（3 局制下改為 +30） |
 | A12 | 清壘高飛之王 | 免死高飛球 | OF | R | 高飛犧牲 | 6 | 80 | 62 | 76 | 62 | `sac_fly_no_out` | 三壘有人時 SF 權重 +45；擊出 SF 時不計出局數！ |
 | A13 | 安打製造機 | 機槍連打 | OF | L | 機槍快腿 | 7 | 95 | 68 | 48 | 90 | `hit_draw_steal` | 每次擊出安打自動抽 1 張戰術牌並免費嘗試盜壘 |
 | A14 | 盜壘之王 | 紅色閃電 | OF | R | 機槍快腿 | 6 | 76 | 72 | 36 | 98 | `auto_steal_king` | 只要上壘，下個打席開始前有 85% 機率自動盜向下一壘 |
@@ -87,7 +87,7 @@
     {"id":"A08","name":"百轟重砲手","nickname":"核爆四棒","position":"IF","bats":"R","tag":"盲砲重擊","cost":8,"con":48,"eye":55,"pwr":98,"spd":35,"passiveId":"hr_team_buff","passiveDesc":"擊出全壘打時，全隊本場剩餘打席威力永久 +15","isAdvanced":true},
     {"id":"A09","name":"被釋出的老球皮","nickname":"2G 魔球神偷","position":"IF","bats":"R","tag":"底薪撿漏","cost":2,"con":66,"eye":76,"pwr":42,"spd":55,"passiveId":"bargain_lefty_killer","passiveDesc":"身價僅 2G（完美吃滿低價模型），面對左投倍率 ×1.6","isAdvanced":true},
     {"id":"A10","name":"左右重砲手","nickname":"戰術連段砲","position":"OF","bats":"S","tag":"左右開弓","cost":8,"con":66,"eye":64,"pwr":88,"spd":58,"passiveId":"cards_played_mult","passiveDesc":"本打席每打出 1 張戰術牌，進攻倍率額外 +0.25x","isAdvanced":true},
-    {"id":"A11","name":"草根二刀流菜鳥","nickname":"三振蓄能","position":"OF","bats":"R","tag":"二刀流奇才","cost":5,"con":64,"eye":60,"pwr":68,"spd":70,"passiveId":"k_powers_batter","passiveDesc":"每次我方守備抓下三振，本場他自身威力永久 +15","isAdvanced":true},
+    {"id":"A11","name":"草根二刀流菜鳥","nickname":"三振蓄能","position":"OF","bats":"R","tag":"二刀流奇才","cost":5,"con":64,"eye":60,"pwr":74,"spd":70,"passiveId":"k_powers_batter","passiveDesc":"每次我方守備 K，本場自身威力永久 +20（3 局制下改為 +30）","isAdvanced":true},
     {"id":"A12","name":"清壘高飛之王","nickname":"免死高飛球","position":"OF","bats":"R","tag":"高飛犧牲","cost":6,"con":80,"eye":62,"pwr":76,"spd":62,"passiveId":"sac_fly_no_out","passiveDesc":"三壘有人時 SF 權重 +45；擊出 SF 時不計出局數！","isAdvanced":true},
     {"id":"A13","name":"安打製造機","nickname":"機槍連打","position":"OF","bats":"L","tag":"機槍快腿","cost":7,"con":95,"eye":68,"pwr":48,"spd":90,"passiveId":"hit_draw_steal","passiveDesc":"每次擊出安打自動抽 1 張戰術牌並免費嘗試盜壘","isAdvanced":true},
     {"id":"A14","name":"盜壘之王","nickname":"紅色閃電","position":"OF","bats":"R","tag":"機槍快腿","cost":6,"con":76,"eye":72,"pwr":36,"spd":98,"passiveId":"auto_steal_king","passiveDesc":"只要上壘，下個打席開始前有 85% 機率自動盜向下一壘","isAdvanced":true},

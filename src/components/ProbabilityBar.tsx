@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ClashCalculation, OutcomeProbabilities } from '../types/game';
+import { ClashCalculation, ClashSideBreakdown, OutcomeProbabilities } from '../types/game';
 import { Sparkles, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 
 interface ProbabilityBarProps {
@@ -7,6 +7,97 @@ interface ProbabilityBarProps {
   preview: ClashCalculation | null;
   isPlayerOffense: boolean;
 }
+
+const ClashBreakdownPopover: React.FC<{
+  title: string;
+  accent: 'orange' | 'sky';
+  breakdown: ClashSideBreakdown;
+}> = ({ title, accent, breakdown }) => {
+  const isOrange = accent === 'orange';
+  const borderCls = isOrange ? 'border-orange-400/70' : 'border-sky-400/70';
+  const headerCls = isOrange ? 'text-amber-300' : 'text-sky-300';
+  const addSign =
+    breakdown.addTotal > 0
+      ? ` + ${breakdown.addTotal}`
+      : breakdown.addTotal < 0
+      ? ` - ${Math.abs(breakdown.addTotal)}`
+      : '';
+  const guessText = breakdown.guessMult !== 1 ? ` × ${breakdown.guessMult}` : '';
+
+  return (
+    <div
+      className={`pointer-events-none hidden group-hover:block absolute left-0 top-full mt-1.5 z-50 w-72 sm:w-80 rounded-lg border ${borderCls} bg-slate-950/95 backdrop-blur-md shadow-2xl p-2.5 text-[11px] text-slate-200 leading-relaxed`}
+    >
+      <div className="flex items-center justify-between border-b border-white/15 pb-1 mb-1.5">
+        <span className={`font-bold ${headerCls}`}>{title}｜數值形成結構</span>
+        <span className={`font-mono font-black text-xs ${headerCls}`}>{breakdown.finalValue}</span>
+      </div>
+
+      <div className="space-y-1.5">
+        <div>
+          <div className="text-[10px] text-slate-400">1. 基礎戰力</div>
+          <div className="font-mono text-[10px] text-white bg-white/5 rounded px-1.5 py-0.5">
+            {breakdown.baseFormula}
+          </div>
+          {breakdown.statItems.length > 0 && (
+            <div className="mt-0.5 flex flex-wrap gap-1">
+              {breakdown.statItems.map((item, i) => (
+                <span
+                  key={i}
+                  className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-slate-200 font-mono"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <div className="text-[10px] text-slate-400">
+            2. 加減修正（合計 {breakdown.addTotal >= 0 ? `+${breakdown.addTotal}` : breakdown.addTotal}）
+          </div>
+          {breakdown.addItems.length > 0 ? (
+            <ul className="space-y-0.5 pl-2 border-l border-white/15 text-[10px] text-emerald-200">
+              {breakdown.addItems.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-[10px] text-slate-500 pl-2">無額外加減 (+0)</div>
+          )}
+        </div>
+
+        <div>
+          <div className="text-[10px] text-slate-400">
+            3. 倍率乘區（合計 ×{breakdown.multTotal}）
+          </div>
+          {breakdown.multItems.length > 0 ? (
+            <ul className="space-y-0.5 pl-2 border-l border-white/15 text-[10px] text-amber-200">
+              {breakdown.multItems.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-[10px] text-slate-500 pl-2">無額外倍率 (×1)</div>
+          )}
+        </div>
+
+        {breakdown.guessMult !== 1 && (
+          <div className="text-[10px] text-cyan-300 font-mono">
+            4. 球路猜拳倍率：×{breakdown.guessMult}
+          </div>
+        )}
+
+        <div className="pt-1 border-t border-white/15 font-mono text-[10px] text-slate-100">
+          最終 = max(10, Round(({breakdown.baseValue}
+          {addSign}) × {breakdown.multTotal}
+          {guessText})) = <span className={`font-black ${headerCls}`}>{breakdown.finalValue}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 /** 球棒自訂 SVG 圖示 */
 const BaseballBatIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -175,50 +266,56 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
       ? `我方劣勢 ${playerAdvantage}`
       : '攻守持平 0';
 
-  const visibleOutcomes = OUTCOMES.filter(
-    (meta) => active.probs[meta.key] >= 0.5 || current.probs[meta.key] >= 0.5
-  );
-
   return (
     <div className="dg-panel px-3 py-2.5 flex flex-col gap-2">
       {/* Row 1: Power Clash Header (球棒圖示 vs 棒球手套圖示 + 中文優勢標籤) */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-orange-500/20 border border-orange-400/50">
+          <div className="group relative flex items-center gap-1.5 px-2.5 py-1 rounded bg-orange-500/20 border border-orange-400/50 cursor-help">
             <BaseballBatIcon className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="text-orange-200 font-bold">
               {isPlayerOffense ? '我方進攻威力' : '敵方進攻威力'}
             </span>
-            <span className="dg-font-display font-black text-sm text-amber-300">
+            <span className="dg-font-display font-black text-sm text-amber-300 tabular-nums">
               {active.offFinal}
             </span>
-            <span className="text-[10px] text-orange-200/80 font-mono">
+            <span className="text-[10px] text-orange-200/80 font-mono tabular-nums">
               ({active.offBase}
               {active.offAdd !== 0 ? (active.offAdd > 0 ? `+${active.offAdd}` : active.offAdd) : ''} ×
               {active.offMult})
             </span>
+            <ClashBreakdownPopover
+              title={isPlayerOffense ? '我方進攻威力' : '敵方進攻威力'}
+              accent="orange"
+              breakdown={active.offBreakdown}
+            />
           </div>
 
           <span className="font-black text-[var(--text-muted)]">VS</span>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/50">
+          <div className="group relative flex items-center gap-1.5 px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/50 cursor-help">
             <BaseballGloveIcon className="w-4 h-4 text-sky-300 shrink-0" />
             <span className="text-sky-200 font-bold">
               {isPlayerOffense ? '敵方壓制防線' : '我方投球壓制'}
             </span>
-            <span className="dg-font-display font-black text-sm text-sky-300">
+            <span className="dg-font-display font-black text-sm text-sky-300 tabular-nums">
               {active.defFinal}
             </span>
-            <span className="text-[10px] text-sky-200/80 font-mono">
+            <span className="text-[10px] text-sky-200/80 font-mono tabular-nums">
               ({active.defBase}
               {active.defAdd !== 0 ? (active.defAdd > 0 ? `+${active.defAdd}` : active.defAdd) : ''} ×
               {active.defMult})
             </span>
+            <ClashBreakdownPopover
+              title={isPlayerOffense ? '敵方壓制防線' : '我方投球壓制'}
+              accent="sky"
+              breakdown={active.defBreakdown}
+            />
           </div>
 
           {/* Clear Advantage Pill (replaces cryptic Δ triangle!) */}
           <div
-            className={`px-2.5 py-1 rounded font-mono font-bold text-xs border ${
+            className={`px-2.5 py-1 rounded font-mono font-bold text-xs border tabular-nums ${
               playerAdvantage > 0
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
                 : playerAdvantage < 0
@@ -231,27 +328,35 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
           </div>
         </div>
 
-        {/* Mode & Trigger Badges */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {active.isBuntMode && (
-            <span className="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-black text-[11px]">
-              ⚡ 戰術短打模式
-            </span>
-          )}
-          {!active.isBuntMode && active.canSacFly && (
-            <span className="px-2 py-0.5 rounded bg-teal-500/25 border border-teal-400 text-teal-200 font-bold text-[11px]">
-              SF 高飛犧牲啟用
-            </span>
-          )}
-          {isPreviewing && (
-            <span className="px-2 py-0.5 rounded bg-amber-400/25 border border-amber-400 text-amber-200 font-bold text-[11px] flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> 預覽變動中
-            </span>
-          )}
+        {/* Mode & Trigger Badges（固定單一狀態槽位，避免 hover 時插入多枚徽章造成換行抖動） */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`px-2 py-0.5 rounded font-bold text-[11px] flex items-center gap-1 border whitespace-nowrap ${
+              active.isBuntMode
+                ? 'bg-cyan-400 border-cyan-300 text-slate-950 font-black'
+                : isPreviewing
+                ? 'bg-amber-400/25 border-amber-400 text-amber-200'
+                : active.canSacFly
+                ? 'bg-teal-500/25 border-teal-400 text-teal-200'
+                : 'bg-white/5 border-white/15 text-[var(--text-muted)]'
+            }`}
+          >
+            {active.isBuntMode ? (
+              <>⚡ 戰術短打預覽</>
+            ) : isPreviewing ? (
+              <>
+                <Sparkles className="w-3 h-3" /> 預覽變動中
+              </>
+            ) : active.canSacFly ? (
+              <>SF 高飛犧牲啟用</>
+            ) : (
+              <>即時機率面板</>
+            )}
+          </span>
           <button
             type="button"
             onClick={() => setCompactMode((v) => !v)}
-            className="dg-btn px-2 py-0.5 text-[10px] bg-black/35 border-white/20 text-slate-200 hover:border-cyan-400 flex items-center gap-1"
+            className="dg-btn px-2 py-0.5 text-[10px] bg-black/35 border-white/20 text-slate-200 hover:border-cyan-400 flex items-center gap-1 whitespace-nowrap"
             title="切換精簡 3 格／詳細 9 格機率顯示"
           >
             {compactMode ? (
@@ -271,16 +376,16 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
 
       {/* Row 2: Macro 3-Zone Summary Bar (出局壓制 vs 犧牲推進 vs 上壘攻擊) */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-[11px] font-bold">
-          <span className="text-rose-300">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-bold whitespace-nowrap overflow-x-auto">
+          <span className="text-rose-300 tabular-nums">
             防守出局率 <b className="font-mono text-xs">{Math.round(outTotal)}%</b>
           </span>
           {sacTotal >= 1 && (
-            <span className="text-teal-300">
+            <span className="text-teal-300 tabular-nums">
               犧牲推進率 <b className="font-mono text-xs">{Math.round(sacTotal)}%</b>
             </span>
           )}
-          <span className="text-emerald-300">
+          <span className="text-emerald-300 tabular-nums">
             上壘攻擊率 <b className="font-mono text-xs">{Math.round(onBaseTotal)}%</b>
             {xbhTotal >= 1 && (
               <span className="ml-1.5 text-amber-300 font-mono text-[10px]">
@@ -381,19 +486,20 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-4 sm:grid-cols-7 lg:grid-cols-8 gap-1.5">
-          {visibleOutcomes.map((meta) => {
+        <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5">
+          {OUTCOMES.map((meta) => {
             const val = active.probs[meta.key];
             const baseVal = current.probs[meta.key];
             const roundedVal = Math.round(val);
             const diff = roundedVal - Math.round(baseVal);
+            const isInactive = val < 0.5 && baseVal < 0.5;
 
             return (
               <div
                 key={meta.key}
                 className={`px-2 py-1.5 rounded border flex flex-col justify-between gap-1 transition-all ${meta.tileBorder} ${
-                  isPreviewing && diff !== 0 ? 'ring-1 ring-amber-300/70' : ''
-                }`}
+                  isInactive ? 'opacity-40' : ''
+                } ${isPreviewing && diff !== 0 ? 'ring-1 ring-amber-300/70' : ''}`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className={`text-[10px] font-black leading-none ${meta.textColor}`}>
@@ -405,12 +511,12 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
                 </div>
 
                 <div className="flex items-baseline justify-between gap-1">
-                  <span className="font-mono font-black text-sm leading-none text-white">
+                  <span className="font-mono font-black text-sm leading-none text-white tabular-nums">
                     {roundedVal}%
                   </span>
                   {isPreviewing && diff !== 0 && (
                     <span
-                      className={`font-mono text-[10px] font-black leading-none ${
+                      className={`font-mono text-[10px] font-black leading-none tabular-nums ${
                         diff > 0 ? 'text-emerald-300' : 'text-rose-300'
                       }`}
                     >
@@ -432,20 +538,24 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
         </div>
       )}
 
-      {/* Row 4: Active Trigger Chips */}
-      {active.triggers.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 pt-0.5">
-          <span className="text-[10px] text-[var(--text-muted)] mr-0.5">已觸發加成：</span>
-          {active.triggers.slice(0, 6).map((tr, i) => (
+      {/* Row 4: Active Trigger Chips（固定單行高度，避免開局無加成時 hover 預覽突然長高造成下方策略按鈕抖動） */}
+      <div className="h-6 flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+        <span className="text-[10px] text-[var(--text-muted)] mr-0.5 shrink-0">已觸發加成：</span>
+        {active.triggers.length > 0 ? (
+          active.triggers.slice(0, 6).map((tr, i) => (
             <span
               key={`${tr.sourceId}_${i}`}
-              className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
+              className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-bold shrink-0"
             >
               {tr.sourceName}: {tr.label}
             </span>
-          ))}
-        </div>
-      )}
+          ))
+        ) : (
+          <span className="text-[10px] text-[var(--text-muted)]/60">
+            無額外加成（滑鼠移至策略按鈕或戰術卡可即時預覽）
+          </span>
+        )}
+      </div>
     </div>
   );
 };

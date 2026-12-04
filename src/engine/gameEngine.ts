@@ -26,7 +26,44 @@ import { SABERMETRIC_MODELS } from '../data/models';
 import { ADVANCED_BATTERS, ADVANCED_PITCHERS, BASIC_BATTERS, BASIC_PITCHERS } from '../data/players';
 import { DIFFICULTY_CONFIGS, ENEMY_MODELS } from '../data/enemies';
 import { createSeededRng } from '../utils/rng';
-import { resolveLineupSlotRole } from '../utils/positions';
+import { planBatterReplacement, resolveLineupSlotRole, SlotAssignmentPlan } from '../utils/positions';
+import { rollTrainingVoucher } from '../data/vouchers';
+
+export function getActiveMatchLineup(run: RunState, match: MatchState): Batter[] {
+  return match.matchLineup && match.matchLineup.length === 9 ? match.matchLineup : run.lineup;
+}
+
+export function getActiveMatchBench(run: RunState, match: MatchState): Batter | null {
+  return match.matchBench !== undefined ? match.matchBench : (run.bench ?? null);
+}
+
+function getTeamBattersWithBench(lineup: Batter[], bench: Batter | null | undefined): Batter[] {
+  return bench ? [...lineup, bench] : lineup;
+}
+
+function getFieldZoneSpeedAuras(lineup: Batter[]): {
+  avgIfSpd: number;
+  ifDpBonus: number;
+  avgOfSpd: number;
+  ofXbhMult: number;
+} {
+  const ifBatters = lineup.filter((b) => resolveLineupSlotRole(b) === 'IF');
+  const ofBatters = lineup.filter((b) => resolveLineupSlotRole(b) === 'OF');
+  const avgIfSpd =
+    ifBatters.length > 0
+      ? ifBatters.reduce((sum, b) => sum + b.spd, 0) / ifBatters.length
+      : 55;
+  const avgOfSpd =
+    ofBatters.length > 0
+      ? ofBatters.reduce(
+          (sum, b) => sum + b.spd + (b.passiveId === 'utility_bench_spark' ? 12 : 0),
+          0
+        ) / ofBatters.length
+      : 55;
+  const ifDpBonus = Math.min(0.12, (avgIfSpd - 55) * 0.004);
+  const ofXbhMult = Math.max(0.75, Math.min(1.0, 1 - (avgOfSpd - 55) * 0.005));
+  return { avgIfSpd, ifDpBonus, avgOfSpd, ofXbhMult };
+}
 
 function getHalfInningLabel(playerIsHome: boolean | undefined, isPlayerOffense: boolean): '上' | '下' {
   const isTop = playerIsHome ? !isPlayerOffense : isPlayerOffense;
@@ -78,6 +115,7 @@ export function createEmptyAbMods(): ActiveAtBatModifiers {
     energyRefundOnBBOrK: false,
     drawOnBB: false,
     energyAllInUsed: 0,
+    freePinchHitUnlocked: false,
   };
 }
 
@@ -204,8 +242,10 @@ function drawCards(
 function getStaminaFactor(pitcher: Pitcher): number {
   const cur = pitcher.currentStamina ?? pitcher.sta;
   const pct = (cur / Math.max(1, pitcher.sta)) * 100;
-  if (pct >= 35) return 1.0;
-  if (pct >= 15) return 0.8;
+  const highThreshold = pitcher.ironArmTrained ? 25 : 35;
+  const lowThreshold = pitcher.ironArmTrained ? 10 : 15;
+  if (pct >= highThreshold) return 1.0;
+  if (pct >= lowThreshold) return 0.8;
   return 0.6;
 }
 
@@ -318,13 +358,19 @@ export function initMatch(
   // 每場比賽隨機決定先攻（客隊，打上半局）或後攻（主隊，打下半局）
   const playerIsHome = rand() < 0.5;
   const initialIsOff = !playerIsHome;
-  const firstBatter = run.lineup[0];
+  const matchLineup: Batter[] = run.lineup.map((b) => ({ ...b }));
+  const matchBench: Batter | null = run.bench ? { ...run.bench } : null;
+  const allBatters = getTeamBattersWithBench(matchLineup, matchBench);
+  const firstBatter = matchLineup[0];
   const firstIsSwissDh =
     initialIsOff &&
     firstBatter?.passiveId === 'super_utility_swiss' &&
     resolveLineupSlotRole(firstBatter) === 'DH';
-  const hasExtraDraw = run.lineup.some((b) => b.passiveId === 'team_extra_draw');
-  const drawCount = (hasExtraDraw ? 5 : 4) + (firstIsSwissDh ? 1 : 0);
+  const firstIsTacticCommander =
+    initialIsOff && firstBatter?.trainingBadge === 'tactic_commander';
+  const hasExtraDraw = allBatters.some((b) => b.passiveId === 'team_extra_draw');
+  const drawCount =
+    (hasExtraDraw ? 5 : 4) + (firstIsSwissDh ? 1 : 0) + (firstIsTacticCommander ? 1 : 0);
 
   const shuffledDeck = shuffle(run.deck, rand);
   const { drawn, drawPile, discardPile } = drawCards(shuffledDeck, [], drawCount, rand);
@@ -348,8 +394,13 @@ export function initMatch(
     bases: emptyBases,
     playerBatterIndex: 0,
     enemyBatterIndex: 0,
+    matchLineup,
+    matchBench,
+    pinchHitUsed: false,
+    emergencyCatcher: false,
     playerPitchers,
     activePlayerPitcherIdx: 0,
+    pitcherSwitchesUsed: 0,
     enemyPitchers,
     activeEnemyPitcherIdx: 0,
     energy: maxEnergy + (firstIsSwissDh ? 1 : 0),
@@ -367,6 +418,8 @@ export function initMatch(
     nextBatterPowerBonus: 0,
     nextBatterMultBonus: 1,
     enemyNextDebuff: 0,
+    halfInningEnemyCtlAdd: 0,
+    halfInningTeamDefAdd: 0,
     enemyRunsSinceRetaliation: 0,
     enemyRetaliationActive: false,
     bossCloserTriggered: false,
@@ -486,8 +539,8 @@ export function applyCardEffectsToMods(
         next.offMult *= 1.5;
         break;
       case 'T10':
-        next.pinchMaxStats = true;
-        if (up) next.offMult *= 1.3;
+        next.freePinchHitUnlocked = true;
+        next.offMult *= up ? 1.755 : 1.35;
         break;
       case 'T11':
         next.offMult += runners * 0.4;
@@ -599,28 +652,34 @@ export function calculateClash(
     ? applyCardEffectsToMods(match.abMods, previewCard, isOff, match)
     : match.abMods;
 
+  const activeLineup = getActiveMatchLineup(run, match);
+  const activeBench = getActiveMatchBench(run, match);
+  const allTeamBatters = getTeamBattersWithBench(activeLineup, activeBench);
+
   const rawBatter = isOff
-    ? run.lineup[match.playerBatterIndex % run.lineup.length]
+    ? activeLineup[match.playerBatterIndex % activeLineup.length]
     : match.enemyTeam.batters[match.enemyBatterIndex % match.enemyTeam.batters.length];
 
   const rawPitcher = isOff
     ? match.enemyPitchers[match.activeEnemyPitcherIdx]
     : match.playerPitchers[match.activePlayerPitcherIdx];
 
-  // Pinch hit T10
-  let batter = { ...rawBatter };
+  const batter = { ...rawBatter };
   if (isOff && mods.pinchMaxStats) {
-    batter.pwr = Math.max(...run.lineup.map((b) => b.pwr));
-    batter.con = Math.max(...run.lineup.map((b) => b.con));
+    batter.pwr = Math.max(...activeLineup.map((b) => b.pwr));
+    batter.con = Math.max(...activeLineup.map((b) => b.con));
   }
 
-  let con = batter.con + (isOff ? mods.conBonus : 0);
+  let con = batter.con + (isOff ? mods.conBonus + (batter.nextAbConBonus ?? 0) : 0);
   let eye = batter.eye + (isOff ? mods.eyeBonus : 0);
   let pwr = batter.pwr + (isOff ? mods.pwrBonus : 0);
   const spd = batter.spd;
 
   const stf = rawPitcher.stf + (!isOff ? mods.stfBonus : 0);
-  const ctl = rawPitcher.ctl + (!isOff ? mods.ctlBonus : 0);
+  const ctl = Math.max(
+    10,
+    rawPitcher.ctl + (isOff ? (match.halfInningEnemyCtlAdd ?? 0) : mods.ctlBonus)
+  );
 
   const runners = countRunners(match.bases);
   const risp = hasRISP(match.bases);
@@ -652,6 +711,9 @@ export function calculateClash(
     offAdd += (batter.matchPowerBonus ?? 0) + (batter.nextAbBonus ?? 0);
     offMult *= match.nextBatterMultBonus;
 
+    if (batter.passiveId === 'revenge_k' && ((batter.nextAbBonus ?? 0) > 0 || (batter.nextAbConBonus ?? 0) > 0)) {
+      triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'add', label: '復仇 CON+12/威力+25' });
+    }
     if (batter.passiveId === 'empty_eye' && runners === 0) {
       eye += 15;
       triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'add', label: '選球 +15' });
@@ -685,9 +747,15 @@ export function calculateClash(
       offMult *= 1.2;
       triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'mult', label: '穩打 ×1.2' });
     }
-    if (batter.passiveId === 'sac_fly_specialist' && canSacFly) {
-      sfWeightAdd += 35;
-      triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'rule', label: 'SF +35' });
+    if (batter.passiveId === 'sac_fly_specialist') {
+      if (risp) {
+        offAdd += 15;
+        triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'add', label: '得點圈威力 +15' });
+      }
+      if (canSacFly) {
+        sfWeightAdd += 45;
+        triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'rule', label: 'SF +45' });
+      }
     }
     if (batter.passiveId === 'sac_fly_no_out' && canSacFly) {
       sfWeightAdd += 45;
@@ -726,6 +794,47 @@ export function calculateClash(
       offMult *= 1.35;
       triggers.push({ sourceId: batter.id, sourceName: batter.name, type: 'mult', label: '瑞士刀外野 ×1.35' });
     }
+    if (batter.passiveId === 'utility_bench_spark' && batter.pinchHitFirstAb) {
+      offMult *= 1.35;
+      triggers.push({
+        sourceId: batter.id,
+        sourceName: batter.name,
+        type: 'mult',
+        label: '板凳奇兵 ×1.35',
+      });
+    }
+    if (batter.passiveId === 'dh_or_pinch_power') {
+      const role = resolveLineupSlotRole(batter);
+      const isDh = role === 'DH';
+      const isPinch = Boolean(batter.pinchHitEntered);
+      if (isDh || isPinch) {
+        offAdd += 15;
+        triggers.push({
+          sourceId: batter.id,
+          sourceName: batter.name,
+          type: 'add',
+          label: isPinch && !isDh ? '代打重砲 +15' : 'DH重砲 +15',
+        });
+      } else {
+        offAdd -= 15;
+        triggers.push({
+          sourceId: batter.id,
+          sourceName: batter.name,
+          type: 'add',
+          label: '非DH守位 -15',
+        });
+      }
+    }
+
+    // 特訓徽章（進攻端）
+    if (batter.trainingBadge === 'tactic_commander' && mods.playedCardIds.length > 0) {
+      offAdd += 20;
+      triggers.push({ sourceId: `${batter.id}_badge`, sourceName: '📣戰術指揮官', type: 'add', label: '出牌威力 +20' });
+    }
+    if (batter.trainingBadge === 'clutch_master' && (match.inning >= 7 || match.inning >= match.maxInnings)) {
+      offMult *= 1.3;
+      triggers.push({ sourceId: `${batter.id}_badge`, sourceName: '🔥關鍵先生', type: 'mult', label: '決勝局 ×1.3' });
+    }
 
     // 敵方 Boss 詞條（進攻時）
     if (match.enemyTeam.quirkId === 'boss_lefty_hell' && batter.bats === 'L') {
@@ -735,25 +844,44 @@ export function calculateClash(
       defMult *= 1.25;
     }
   } else {
-    // 守備局我方陣容光環 + 投手被動
+    // 守備局我方陣容光環（含板凳休息室 team_* 與雙面二刀流徽章） + 投手被動
     offAdd -= match.enemyNextDebuff;
-    const defAura = run.lineup.filter((b) => b.passiveId === 'team_def_aura').length * 10;
-    const twoWayDef = run.lineup.filter((b) => b.passiveId === 'two_way_legend').length * 25;
-    const utIfDef = run.lineup.reduce((sum, b) => {
+    const defAura = allTeamBatters.filter((b) => b.passiveId === 'team_def_aura').length * 10;
+    const twoWayDef = allTeamBatters.filter((b) => b.passiveId === 'two_way_legend').length * 25;
+    const twoWayBadgeDef = allTeamBatters.filter((b) => b.trainingBadge === 'two_way_aura').length * 8;
+    const utIfDef = activeLineup.reduce((sum, b) => {
       if (resolveLineupSlotRole(b) !== 'IF') return sum;
       if (b.passiveId === 'utility_slot_adapt') return sum + 12;
       if (b.passiveId === 'super_utility_swiss') return sum + 20;
       return sum;
     }, 0);
-    const totalDefAura = defAura + twoWayDef + utIfDef;
+    const totalDefAura = defAura + twoWayDef + twoWayBadgeDef + utIfDef;
     if (totalDefAura > 0) {
       defAdd += totalDefAura;
       triggers.push({ sourceId: 'team_def', sourceName: '陣容守備光環', type: 'add', label: `壓制 +${totalDefAura}` });
     }
+    if ((match.halfInningTeamDefAdd ?? 0) > 0) {
+      defAdd += match.halfInningTeamDefAdd ?? 0;
+      triggers.push({
+        sourceId: 'half_inning_team_def',
+        sourceName: '本半局守備氣勢',
+        type: 'add',
+        label: `壓制 +${match.halfInningTeamDefAdd}`,
+      });
+    }
+    if (match.emergencyCatcher) {
+      defAdd -= 10;
+      triggers.push({ sourceId: 'emergency_c', sourceName: '緊急捕手代守', type: 'add', label: '壓制 -10' });
+    }
+    if (rawPitcher.trainingBadge === 'clutch_master' && (match.inning >= 7 || match.inning >= match.maxInnings)) {
+      defMult *= 1.3;
+      triggers.push({ sourceId: `${rawPitcher.id}_badge`, sourceName: '🔥關鍵先生', type: 'mult', label: '決勝局 ×1.3' });
+    }
 
     if (rawPitcher.passiveId === 'sp_fastball_king' && previewApproach === 'fastball') {
-      defAdd += 15;
-      triggers.push({ sourceId: rawPitcher.id, sourceName: rawPitcher.name, type: 'add', label: '火球 +15' });
+      defAdd += 20;
+      kWeightAdd += 10;
+      triggers.push({ sourceId: rawPitcher.id, sourceName: rawPitcher.name, type: 'add', label: '火球 +20 / K+10' });
     }
     if (rawPitcher.passiveId === 'pitcher_vs_left' && batter.bats === 'L') {
       defMult *= 1.35;
@@ -771,6 +899,33 @@ export function calculateClash(
       defMult *= 1.5;
       bbWeightAdd += 6;
       triggers.push({ sourceId: rawPitcher.id, sourceName: rawPitcher.name, type: 'mult', label: '關門火球 ×1.5' });
+    }
+    if (
+      rawPitcher.passiveId === 'cp_breaking_ace' &&
+      match.inning >= match.maxInnings &&
+      previewApproach === 'breaking'
+    ) {
+      defMult *= 1.45;
+      kWeightAdd += 15;
+      triggers.push({
+        sourceId: rawPitcher.id,
+        sourceName: rawPitcher.name,
+        type: 'mult',
+        label: '側投滑球 ×1.45 / wK+15',
+      });
+    }
+    if (
+      rawPitcher.passiveId === 'cp_lefty_specialist' &&
+      match.inning >= match.maxInnings &&
+      batter.bats === 'L'
+    ) {
+      defMult *= 1.6;
+      triggers.push({
+        sourceId: rawPitcher.id,
+        sourceName: rawPitcher.name,
+        type: 'mult',
+        label: '左腕關門 ×1.6',
+      });
     }
     if (rawPitcher.passiveId === 'knuckleball_shield') {
       halveHR2B = true;
@@ -1027,16 +1182,19 @@ export function calculateClash(
   const staFactor = getStaminaFactor(rawPitcher);
   const defBase = Math.round((0.55 * stf + 0.45 * ctl) * staFactor);
 
-  // 球路猜拳預覽倍率（僅當球路已知或強制猜中時在預覽反映）
+  // 球路猜拳預覽倍率（依序檢查 B19+M15 協同 → M15 單獨 → B19 單獨 → 預設）
   let guessMultOff = 1;
   let guessMultDef = 1;
   const hasVideoRoom = run.models.some((m) => m.id === 'M15');
-  const winMult = batter.passiveId === 'gambler_guess' ? 1.85 : hasVideoRoom ? 2.1 : 1.5;
+  const isGambler = batter.passiveId === 'gambler_guess';
+  const winMult = isGambler && hasVideoRoom ? 2.35 : hasVideoRoom ? 2.1 : isGambler ? 1.85 : 1.5;
+  const loseMult = isGambler && hasVideoRoom ? 0.75 : hasVideoRoom ? 0.9 : isGambler ? 0.65 : 0.75;
 
+  const hasSecondBaseSignSteal = isOff && Boolean(match.bases.second?.stealSignTrained);
   if (isOff && previewApproach && (previewApproach === 'fastball' || previewApproach === 'breaking')) {
-    if (mods.forceGuessWin || match.pitchRevealed || mods.revealPitch) {
+    if (mods.forceGuessWin || match.pitchRevealed || mods.revealPitch || hasSecondBaseSignSteal) {
       const hit = mods.forceGuessWin || previewApproach === match.enemyActualPitch;
-      guessMultOff = hit ? winMult : hasVideoRoom ? 0.9 : batter.passiveId === 'gambler_guess' ? 0.65 : 0.75;
+      guessMultOff = hit ? winMult : loseMult;
     }
   } else if (!isOff && previewApproach && (previewApproach === 'fastball' || previewApproach === 'breaking')) {
     const weaknessKnown =
@@ -1134,6 +1292,23 @@ export function calculateClash(
       wHR *= 0.5;
       w2B *= 0.5;
     }
+    // 外野防線長打抑制（先發 3 名 OF 平均速度）
+    if (!isOff) {
+      const { avgOfSpd, ofXbhMult } = getFieldZoneSpeedAuras(activeLineup);
+      if (ofXbhMult < 0.995) {
+        const reduced2B = w2B * (1 - ofXbhMult);
+        const reduced3B = w3B * (1 - ofXbhMult);
+        w2B *= ofXbhMult;
+        w3B *= ofXbhMult;
+        wOUT += reduced2B + reduced3B;
+        triggers.push({
+          sourceId: 'of_speed_aura',
+          sourceName: `外野防線 (均速 ${Math.round(avgOfSpd)})`,
+          type: 'rule',
+          label: `敵長打 ×${ofXbhMult.toFixed(2)}`,
+        });
+      }
+    }
     if (threeTrueOutcomes) {
       wK += wOUT * 0.58;
       wHR += wOUT * 0.42;
@@ -1182,6 +1357,99 @@ export function calculateClash(
     HR: (Math.max(0, weights.HR) / total) * 100,
   };
 
+  const offStatItems: string[] = [];
+  if (con !== batter.con) offStatItems.push(`CON ${batter.con}→${con} (${con > batter.con ? '+' : ''}${con - batter.con})`);
+  if (pwr !== batter.pwr) offStatItems.push(`PWR ${batter.pwr}→${pwr} (${pwr > batter.pwr ? '+' : ''}${pwr - batter.pwr})`);
+  if (eye !== batter.eye) offStatItems.push(`EYE ${batter.eye}→${eye} (${eye > batter.eye ? '+' : ''}${eye - batter.eye})`);
+
+  const defStatItems: string[] = [];
+  if (stf !== rawPitcher.stf) defStatItems.push(`STF ${rawPitcher.stf}→${stf} (${stf > rawPitcher.stf ? '+' : ''}${stf - rawPitcher.stf})`);
+  if (ctl !== rawPitcher.ctl) defStatItems.push(`CTL ${rawPitcher.ctl}→${ctl} (${ctl > rawPitcher.ctl ? '+' : ''}${ctl - rawPitcher.ctl})`);
+  const staPct = Math.round(((rawPitcher.currentStamina ?? rawPitcher.sta) / Math.max(1, rawPitcher.sta)) * 100);
+  defStatItems.push(`體力 ${staPct}% → 係數 ×${staFactor.toFixed(2)}`);
+
+  const offAddItems: string[] = [];
+  const offMultItems: string[] = [];
+  const defAddItems: string[] = [];
+  const defMultItems: string[] = [];
+
+  if (mods.offPowerAdd !== 0) offAddItems.push(`戰術牌 ${mods.offPowerAdd > 0 ? '+' : ''}${mods.offPowerAdd}`);
+  if (mods.offMult !== 1) offMultItems.push(`戰術牌 ×${mods.offMult.toFixed(2)}`);
+  if (mods.defPowerAdd !== 0) defAddItems.push(`戰術牌 ${mods.defPowerAdd > 0 ? '+' : ''}${mods.defPowerAdd}`);
+  if (mods.defMult !== 1) defMultItems.push(`戰術牌 ×${mods.defMult.toFixed(2)}`);
+
+  if (isOff) {
+    if (match.matchTeamPowerAdd !== 0) offAddItems.push(`全場團隊威力 +${match.matchTeamPowerAdd}`);
+    if (match.halfInningPowerBonus !== 0) offAddItems.push(`本半局威力 +${match.halfInningPowerBonus}`);
+    if (match.nextBatterPowerBonus !== 0) offAddItems.push(`前棒次傳承 +${match.nextBatterPowerBonus}`);
+    if ((batter.matchPowerBonus ?? 0) !== 0) offAddItems.push(`本場累積威力 +${batter.matchPowerBonus}`);
+    if ((batter.nextAbBonus ?? 0) !== 0 && batter.passiveId !== 'revenge_k') offAddItems.push(`前打席加成 +${batter.nextAbBonus}`);
+    if (match.nextBatterMultBonus !== 1) offMultItems.push(`前棒次倍率 ×${match.nextBatterMultBonus.toFixed(2)}`);
+    if (match.enemyTeam.quirkId === 'boss_lefty_hell' && batter.bats === 'L') offAddItems.push('敵詞條：左打煉獄 -20');
+    if (match.enemyTeam.quirkId === 'analytics_rival' && runners > 0) defMultItems.push('敵詞條：數據強權 ×1.25');
+  } else {
+    if (match.enemyNextDebuff !== 0) offAddItems.push(`我方干擾削弱 -${match.enemyNextDebuff}`);
+    if (match.enemyTeam.quirkId === 'analytics_rival' && runners > 0) offMultItems.push('敵詞條：數據強權 ×1.25');
+    if (match.enemyRetaliationActive) offMultItems.push('敵方反撲氣勢 ×1.35');
+  }
+
+  if (enemyModelIds.includes('EM_MONEY')) {
+    if (isOff) defAddItems.push('敵・金元魔球 +18');
+    else offAddItems.push('敵・金元魔球 +18');
+  }
+  if (eTactic && eTactic.powerAdd !== 0) {
+    if (!isOff && eTactic.isOffense) offAddItems.push(`敵戰術：${eTactic.name} +${eTactic.powerAdd}`);
+    else if (isOff && !eTactic.isOffense) defAddItems.push(`敵戰術：${eTactic.name} +${eTactic.powerAdd}`);
+  }
+  if (halfInningRuns >= 4) {
+    defAddItems.push(`單半局失血止血防線 +${(halfInningRuns - 3) * 12}`);
+  }
+
+  for (const t of triggers) {
+    if (t.type === 'rule') continue;
+    if (t.sourceId === 'M02' || (batter.passiveId === 'empty_eye' && t.sourceId === batter.id)) continue;
+    const isEnemySource = t.sourceId.startsWith('EM') || t.sourceName.startsWith('⚠️ 敵戰術');
+    const targetSide: 'off' | 'def' = isOff ? (isEnemySource ? 'def' : 'off') : (isEnemySource ? 'off' : 'def');
+
+    if (t.sourceId === 'M05') {
+      offAddItems.push(`${t.sourceName} +35`);
+      offMultItems.push(`${t.sourceName} ×1.20`);
+      continue;
+    }
+    const text = `${t.sourceName} (${t.label})`;
+    if (t.type === 'add') {
+      if (targetSide === 'off') offAddItems.push(text);
+      else defAddItems.push(text);
+    } else {
+      if (targetSide === 'off') offMultItems.push(text);
+      else defMultItems.push(text);
+    }
+  }
+
+  const offBreakdown = {
+    baseFormula: `0.45×CON(${con}) + 0.30×PWR(${pwr}) + 0.25×EYE(${eye}) = ${offBase}`,
+    baseValue: offBase,
+    addTotal: offAdd,
+    multTotal: Number(Math.max(0.3, offMult).toFixed(2)),
+    guessMult: Number(guessMultOff.toFixed(2)),
+    finalValue: offFinal,
+    statItems: offStatItems,
+    addItems: offAddItems,
+    multItems: offMultItems,
+  };
+
+  const defBreakdown = {
+    baseFormula: `(0.55×STF(${stf}) + 0.45×CTL(${ctl})) × ${staFactor.toFixed(2)} = ${defBase}`,
+    baseValue: defBase,
+    addTotal: defAdd,
+    multTotal: Number(Math.max(0.3, defMult).toFixed(2)),
+    guessMult: Number(guessMultDef.toFixed(2)),
+    finalValue: defFinal,
+    statItems: defStatItems,
+    addItems: defAddItems,
+    multItems: defMultItems,
+  };
+
   return {
     offBase,
     defBase,
@@ -1197,6 +1465,8 @@ export function calculateClash(
     isBuntMode,
     canSacFly,
     canBunt,
+    offBreakdown,
+    defBreakdown,
   };
 }
 
@@ -1379,11 +1649,12 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
 }
 
 /**
- * 守備局牛棚換投
+ * 守備局牛棚換投（4 人投手陣容，單場上限 3 次）
  */
 export function switchPlayerPitcher(run: RunState, pitcherIdx: number): RunState {
   const match = run.match;
   if (!match || match.isPlayerOffense || match.finished) return run;
+  if ((match.pitcherSwitchesUsed ?? 0) >= 3) return run;
   if (pitcherIdx === match.activePlayerPitcherIdx) return run;
   const target = match.playerPitchers[pitcherIdx];
   if (!target || target.usedInMatch) return run;
@@ -1410,12 +1681,12 @@ export function switchPlayerPitcher(run: RunState, pitcherIdx: number): RunState
   const newLogs: PlayLogEntry[] = [
     {
       id: `log_${Date.now()}`,
-      inningText: `${match.inning}下`,
+      inningText: `${match.inning}${getHalfInningLabel(match.playerIsHome, false)}`,
       text: `🔄 牛棚調度！換上【${target.name}】登板救援${hasM09 ? '（牛棚輪盤：+1 能量）' : ''}`,
       isHighlight: true,
     },
     ...match.logs,
-  ].slice(0, 40);
+  ].slice(0, 80);
 
   return {
     ...run,
@@ -1423,10 +1694,201 @@ export function switchPlayerPitcher(run: RunState, pitcherIdx: number): RunState
       ...match,
       playerPitchers: newPitchers,
       activePlayerPitcherIdx: pitcherIdx,
+      pitcherSwitchesUsed: (match.pitcherSwitchesUsed ?? 0) + 1,
       energy: newEnergy,
       hand: newHand,
       drawPile: newDraw,
       discardPile: newDiscard,
+      logs: newLogs,
+    },
+  };
+}
+
+export interface PinchHitAvailability {
+  allowed: boolean;
+  plan: SlotAssignmentPlan | null;
+  isEmergencyCatcher: boolean;
+  reason?: string;
+}
+
+/**
+ * 檢查當前打席是否可執行板凳代打：
+ * - 優先使用 positions.ts 合法補位方案
+ * - 若無合法解：僅在被換下者原為捕手 C 時允許「緊急捕手防呆（守備壓制 -10）」，其餘守位一律禁止跨區硬站
+ */
+export function getPinchHitAvailability(run: RunState): PinchHitAvailability {
+  const match = run.match;
+  if (!match || !match.isPlayerOffense || match.finished) {
+    return { allowed: false, plan: null, isEmergencyCatcher: false };
+  }
+  const activeLineup = getActiveMatchLineup(run, match);
+  const activeBench = getActiveMatchBench(run, match);
+  if (!activeBench || activeLineup.length === 0) {
+    return { allowed: false, plan: null, isEmergencyCatcher: false };
+  }
+  const freeUnlocked = Boolean(match.abMods.freePinchHitUnlocked);
+  if (match.pinchHitUsed && !freeUnlocked) {
+    return { allowed: false, plan: null, isEmergencyCatcher: false, reason: '本場已用' };
+  }
+
+  const curIdx = match.playerBatterIndex % activeLineup.length;
+  const oldRole = resolveLineupSlotRole(activeLineup[curIdx]);
+  const plan = planBatterReplacement(activeLineup, curIdx, activeBench);
+  if (plan) {
+    return { allowed: true, plan, isEmergencyCatcher: false };
+  }
+  if (oldRole === 'C') {
+    return {
+      allowed: true,
+      plan: null,
+      isEmergencyCatcher: true,
+      reason: '緊急捕手 -10',
+    };
+  }
+  return {
+    allowed: false,
+    plan: null,
+    isEmergencyCatcher: false,
+    reason: `${activeBench.position} 無法補位 ${oldRole}`,
+  };
+}
+
+/**
+ * 進攻局關鍵代打（Pinch Hit）：
+ * - 每場限 1 次（打出 T10 可不消耗次數或臨時解鎖 1 次）
+ * - 將板凳打者與當前打席先發互換，單場持續有效，賽後自動還原
+ * - 若原打者為 C 且代打者非 C，自動以 positions.ts 最小變動補位；全隊無合法 C 時啟用緊急捕手（守備壓制 -10）
+ * - 若原打者為非 C 守位且無法合法補位，禁止代打（避免純 IF 硬站 OF 等非法站位）
+ */
+export function triggerPinchHit(run: RunState): RunState {
+  const match = run.match;
+  if (!match) return run;
+
+  const avail = getPinchHitAvailability(run);
+  if (!avail.allowed) return run;
+
+  const activeLineup = getActiveMatchLineup(run, match);
+  const activeBench = getActiveMatchBench(run, match);
+  if (!activeBench) return run;
+
+  const freeUnlocked = Boolean(match.abMods.freePinchHitUnlocked);
+  const rng = createSeededRng(run.seed, run.rngStep);
+  const curIdx = match.playerBatterIndex % activeLineup.length;
+  const oldBatter = activeLineup[curIdx];
+  const oldRole = resolveLineupSlotRole(oldBatter);
+
+  let nextLineup: Batter[];
+  let emergencyCatcher = match.emergencyCatcher;
+  let shiftNote = '';
+
+  const plan = avail.plan;
+  if (plan) {
+    nextLineup = activeLineup.map((b, idx) =>
+      idx === curIdx
+        ? { ...activeBench, slotRole: plan.roles[idx], pinchHitEntered: true, pinchHitFirstAb: true }
+        : { ...b, slotRole: plan.roles[idx] }
+    );
+    emergencyCatcher = false;
+    if (plan.changes.length > 0) {
+      shiftNote = `（守位調度：${plan.changes
+        .map((c) => `${c.batterName} ${c.fromRole}→${c.toRole}`)
+        .join('、')}）`;
+    }
+  } else {
+    // 僅允許 oldRole === 'C' 走緊急捕手防呆
+    nextLineup = activeLineup.map((b, idx) =>
+      idx === curIdx
+        ? { ...activeBench, slotRole: oldRole, pinchHitEntered: true, pinchHitFirstAb: true }
+        : { ...b }
+    );
+    emergencyCatcher = true;
+    shiftNote = '（⚠️ 啟動緊急捕手防呆：本場守備基礎壓制 -10）';
+  }
+
+  const nextBench: Batter = {
+    ...oldBatter,
+    slotRole: undefined,
+    pinchHitEntered: undefined,
+    pinchHitFirstAb: undefined,
+  };
+  const incoming = nextLineup[curIdx];
+
+  let newEnergy = match.energy;
+  let newHand = [...match.hand];
+  let newDraw = [...match.drawPile];
+  let newDiscard = [...match.discardPile];
+  let newPitchRevealed =
+    match.pitchRevealed ||
+    incoming.passiveId === 'always_reveal_pitch' ||
+    Boolean(match.bases.second?.stealSignTrained);
+
+  // 新上場代打者的立即進場被動／徽章
+  if (incoming.trainingBadge === 'tactic_commander') {
+    const d = drawCards(newDraw, newDiscard, 1, rng.next);
+    newHand.push(...d.drawn);
+    newDraw = d.drawPile;
+    newDiscard = d.discardPile;
+  }
+  if (incoming.passiveId === 'super_utility_swiss' && resolveLineupSlotRole(incoming) === 'DH') {
+    newEnergy += 1;
+    const d = drawCards(newDraw, newDiscard, 1, rng.next);
+    newHand.push(...d.drawn);
+    newDraw = d.drawPile;
+    newDiscard = d.discardPile;
+  }
+
+  // 確保 Box Score 有代打者的統計列
+  const nextBatterStats = [...(match.stats?.batterStats ?? [])];
+  if (!nextBatterStats.some((s) => s.batterId === incoming.id)) {
+    nextBatterStats.push({
+      batterId: incoming.id,
+      name: incoming.name,
+      position: resolveLineupSlotRole(incoming),
+      order: curIdx + 1,
+      ab: 0,
+      h: 0,
+      hr: 0,
+      rbi: 0,
+      bb: 0,
+      k: 0,
+      sfSac: 0,
+    });
+  }
+
+  const newLogs: PlayLogEntry[] = [
+    {
+      id: `log_ph_${Date.now()}_${rng.next()}`,
+      inningText: `${match.inning}${getHalfInningLabel(match.playerIsHome, true)}`,
+      text: `⚾ 關鍵代打！【${incoming.name}】接替第 ${curIdx + 1} 棒【${oldBatter.name}】上場打擊${
+        freeUnlocked ? '（T10 免費解鎖）' : ''
+      }${shiftNote}`,
+      isHighlight: true,
+    },
+    ...match.logs,
+  ].slice(0, 80);
+
+  return {
+    ...run,
+    rngStep: rng.getStep(),
+    match: {
+      ...match,
+      matchLineup: nextLineup,
+      matchBench: nextBench,
+      pinchHitUsed: freeUnlocked ? match.pinchHitUsed : true,
+      emergencyCatcher,
+      energy: newEnergy,
+      hand: newHand,
+      drawPile: newDraw,
+      discardPile: newDiscard,
+      pitchRevealed: newPitchRevealed,
+      abMods: {
+        ...match.abMods,
+        freePinchHitUnlocked: false,
+      },
+      stats: {
+        ...match.stats,
+        batterStats: nextBatterStats,
+      },
       logs: newLogs,
     },
   };
@@ -1602,7 +2064,8 @@ function checkClutchPause(match: MatchState): string | null {
   } else {
     const p = match.playerPitchers[match.activePlayerPitcherIdx];
     const pct = ((p.currentStamina ?? p.sta) / p.sta) * 100;
-    if (pct < 35) return `投手【${p.name}】體力低於 35%，建議換投！`;
+    const warnThreshold = p.ironArmTrained ? 25 : 35;
+    if (pct < warnThreshold) return `投手【${p.name}】體力低於 ${warnThreshold}%，建議換投！`;
   }
   if (match.inning >= match.maxInnings && Math.abs(match.playerScore - match.enemyScore) <= 2) {
     return '決勝關鍵局（分差 ≤ 2 分）！';
@@ -1622,7 +2085,10 @@ export function resolveAtBat(
 
   const rng = createSeededRng(run.seed, run.rngStep);
   const isOff = match.isPlayerOffense;
-  const lineups = run.lineup.map((b) => ({ ...b }));
+  const lineups = getActiveMatchLineup(run, match).map((b) => ({ ...b }));
+  const matchBench = getActiveMatchBench(run, match);
+  const benchCopy = matchBench ? { ...matchBench } : null;
+  const allTeamBatters = getTeamBattersWithBench(lineups, benchCopy);
   const batter = isOff
     ? lineups[match.playerBatterIndex % lineups.length]
     : match.enemyTeam.batters[match.enemyBatterIndex % match.enemyTeam.batters.length];
@@ -1676,12 +2142,22 @@ export function resolveAtBat(
       if (activePitcher.passiveId === 'sp_groundball') dpRate += 0.15;
       if (activePitcher.passiveId === 'dp_king') dpRate = Math.max(dpRate, 0.75);
       if (
-        run.lineup.some(
+        lineups.some(
           (b) => b.passiveId === 'super_utility_swiss' && resolveLineupSlotRole(b) === 'IF'
         )
       ) {
         dpRate += 0.15;
       }
+      if (
+        lineups.some(
+          (b) => b.passiveId === 'utility_bench_spark' && resolveLineupSlotRole(b) === 'IF'
+        )
+      ) {
+        dpRate += 0.08;
+      }
+      // 內野速度雙殺加成（先發 4 名 IF 平均速度）
+      const { ifDpBonus } = getFieldZoneSpeedAuras(lineups);
+      dpRate = Math.max(0.05, dpRate + ifDpBonus);
       if (run.models.some((m) => m.id === 'M11')) dpRate += 0.4;
     }
     if (rng.next() < Math.min(0.92, dpRate)) {
@@ -1726,12 +2202,16 @@ export function resolveAtBat(
   let newNextPower = 0;
   let newNextMult = 1;
   let newEnemyNextDebuff = 0;
+  let newHalfEnemyCtlAdd = match.halfInningEnemyCtlAdd ?? 0;
+  let newHalfTeamDefAdd = match.halfInningTeamDefAdd ?? 0;
   let newEnemyRunsRetal = match.enemyRunsSinceRetaliation;
   let newEnemyRetalActive = match.enemyRetaliationActive;
 
-  // 清除該打者暫時性 nextAbBonus
+  // 清除該打者暫時性 nextAbBonus / nextAbConBonus / pinchHitFirstAb
   if (isOff) {
     batter.nextAbBonus = 0;
+    batter.nextAbConBonus = 0;
+    batter.pinchHitFirstAb = undefined;
   }
 
   // === 結算後觸發被動與模型獎勵 ===
@@ -1785,6 +2265,10 @@ export function resolveAtBat(
 
     if (outcome === 'BB') {
       newHalfWalks += 1;
+      if (batter.passiveId === 'empty_eye') {
+        newHalfEnemyCtlAdd -= 10;
+        bonusText += '（敵投控球 -10）';
+      }
       if (run.models.some((m) => m.id === 'M01')) {
         newWalksMult += 0.35;
       }
@@ -1856,8 +2340,9 @@ export function resolveAtBat(
       }
     }
 
-    if (outcome === 'K' && batter.passiveId === 'revenge_k') {
-      batter.nextAbBonus = 35;
+    if ((outcome === 'OUT' || outcome === 'K') && batter.passiveId === 'revenge_k') {
+      batter.nextAbConBonus = 12;
+      batter.nextAbBonus = 25;
     }
 
     // 盜壘之王 A14：若在壘上則下個打席開始前自動嘗試盜壘
@@ -1897,14 +2382,15 @@ export function resolveAtBat(
   } else {
     // 守備局結算後觸發
     const myP = playerPitchers[match.activePlayerPitcherIdx];
+    const wasFirstBatterOfEntry = (myP.battersFacedThisEntry ?? 0) === 0;
     myP.battersFacedThisEntry = (myP.battersFacedThisEntry ?? 0) + 1;
 
     let staCost = approach === 'balanced' ? 7 : 9;
     if (myP.passiveId === 'sp_groundball') staCost *= 0.85;
     if (myP.passiveId === 'knuckleball_shield') staCost *= 0.5;
     if (run.models.some((m) => m.id === 'M16') && myP.role === 'SP') staCost *= 0.5;
-    if (run.lineup.some((b) => b.passiveId === 'team_stamina_save')) staCost *= 0.88;
-    if (run.lineup.some((b) => b.passiveId === 'two_way_legend')) staCost *= 0.9;
+    if (allTeamBatters.some((b) => b.passiveId === 'team_stamina_save')) staCost *= 0.88;
+    if (allTeamBatters.some((b) => b.passiveId === 'two_way_legend')) staCost *= 0.9;
     myP.currentStamina = Math.max(0, (myP.currentStamina ?? myP.sta) - Math.round(staCost));
 
     if (outcome === 'K') {
@@ -1918,15 +2404,20 @@ export function resolveAtBat(
         newGold += 1;
         newMatchGold += 1;
       }
-      // 草根二刀流菜鳥 A11：我方三振時自身威力 +15
-      lineups.forEach((b) => {
+      // 草根二刀流菜鳥 A11：我方三振時自身威力 +20（3 局制下改為 +30，含板凳）
+      const a11Bonus = match.maxInnings <= 3 ? 30 : 20;
+      allTeamBatters.forEach((b) => {
         if (b.passiveId === 'k_powers_batter') {
-          b.matchPowerBonus = (b.matchPowerBonus ?? 0) + 15;
+          b.matchPowerBonus = (b.matchPowerBonus ?? 0) + a11Bonus;
         }
       });
     }
 
     if (isOutOutcome) {
+      if (myP.passiveId === 'cp_lefty_specialist' && wasFirstBatterOfEntry) {
+        newHalfTeamDefAdd += 15;
+        bonusText += '（暗影關門 本半局壓制 +15）';
+      }
       if (match.abMods.healOnOut) {
         myP.currentStamina = Math.min(myP.sta, myP.currentStamina + Math.round(myP.sta * 0.15));
       }
@@ -2058,7 +2549,9 @@ export function resolveAtBat(
     if (outcome === 'SF' || outcome === 'SAC') nextStats.playerTotals.sfSac += 1;
     if (outcome === 'DP') nextStats.playerTotals.dp += 1;
 
-    const bStat = nextStats.batterStats[match.playerBatterIndex % lineups.length];
+    const bStat =
+      nextStats.batterStats.find((s) => s.batterId === batter.id) ??
+      nextStats.batterStats[match.playerBatterIndex % lineups.length];
     if (bStat) {
       if (isOfficialAb) bStat.ab += 1;
       if (isHit) bStat.h += 1;
@@ -2185,8 +2678,8 @@ export function resolveAtBat(
         });
       }
 
-      // 換局重抽手牌與補滿能量
-      const hasExtraDraw = lineups.some((b) => b.passiveId === 'team_extra_draw');
+      // 換局重抽手牌與補滿能量（含板凳休息室光環）
+      const hasExtraDraw = allTeamBatters.some((b) => b.passiveId === 'team_extra_draw');
       const drawCount = hasExtraDraw ? 5 : 4;
       newDiscard = [...newDiscard, ...newHand];
       const drawnRes = drawCards(newDraw, newDiscard, drawCount, rng.next);
@@ -2218,6 +2711,20 @@ export function resolveAtBat(
       id: `log_swiss_dh_${Date.now()}_${rng.next()}`,
       inningText: `${nextInning}${getHalfInningLabel(playerIsHome, nextIsOff)}`,
       text: `🔧【${nextBatter.name}】DH 戰術模式啟動：回復 +1 能量並抽 1 張牌！`,
+      isHighlight: false,
+    });
+  }
+
+  // 【徽章】戰術指揮官：輪到該打者上場時免費抽 1 張戰術牌
+  if (!finished && nextIsOff && nextBatter.trainingBadge === 'tactic_commander') {
+    const d = drawCards(newDraw, newDiscard, 1, rng.next);
+    newHand.push(...d.drawn);
+    newDraw = d.drawPile;
+    newDiscard = d.discardPile;
+    newLogs.unshift({
+      id: `log_cmd_draw_${Date.now()}_${rng.next()}`,
+      inningText: `${nextInning}${getHalfInningLabel(playerIsHome, nextIsOff)}`,
+      text: `📣 戰術指揮官【${nextBatter.name}】上場：免費抽 1 張戰術牌！`,
       isHighlight: false,
     });
   }
@@ -2262,6 +2769,8 @@ export function resolveAtBat(
     bases: newBases,
     playerBatterIndex: nextPlayerBatterIdx,
     enemyBatterIndex: nextEnemyBatterIdx,
+    matchLineup: lineups,
+    matchBench: benchCopy,
     playerPitchers,
     enemyPitchers,
     activeEnemyPitcherIdx: activeEnemyPIdx,
@@ -2279,6 +2788,8 @@ export function resolveAtBat(
     nextBatterPowerBonus: newNextPower,
     nextBatterMultBonus: newNextMult,
     enemyNextDebuff: newEnemyNextDebuff,
+    halfInningEnemyCtlAdd: newOuts === 0 && nextIsOff !== isOff ? 0 : newHalfEnemyCtlAdd,
+    halfInningTeamDefAdd: newOuts === 0 && nextIsOff !== isOff ? 0 : newHalfTeamDefAdd,
     enemyRunsSinceRetaliation: newEnemyRunsRetal,
     enemyRetaliationActive: newEnemyRetalActive,
     cardsPlayedThisAb: 0,
@@ -2293,7 +2804,10 @@ export function resolveAtBat(
       : 'fastball',
     enemyPitchHistory: nextEnemyPitchHistory,
     revealedEnemyBatterIds: nextRevealedEnemyBatterIds,
-    pitchRevealed: nextIsOff && nextBatter.passiveId === 'always_reveal_pitch',
+    pitchRevealed:
+      nextIsOff &&
+      (nextBatter.passiveId === 'always_reveal_pitch' ||
+        Boolean(newBases.second?.stealSignTrained)),
     enemyActiveTactic: nextEnemyTactic,
     abMods: createEmptyAbMods(),
     autoSimMode: nextAutoSimMode,
@@ -2325,18 +2839,22 @@ export function resolveAtBat(
     ...run,
     rngStep: rng.getStep(),
     gold: newGold,
-    lineup: lineups,
     match: updatedMatch,
   };
 }
 
 /**
- * 計算團隊總身價
+ * 計算團隊總身價（先發 9 人全額 + 4 投手全額 + 板凳奇兵半價 Math.floor(cost * 0.5)）
  */
-export function getTeamTotalCost(lineup: Batter[], pitchers: Pitcher[]): number {
+export function getTeamTotalCost(
+  lineup: Batter[],
+  pitchers: Pitcher[],
+  bench: Batter | null = null
+): number {
   return (
     lineup.reduce((s, b) => s + b.cost, 0) +
-    pitchers.reduce((s, p) => s + p.cost, 0)
+    pitchers.reduce((s, p) => s + p.cost, 0) +
+    (bench ? Math.floor(bench.cost * 0.5) : 0)
   );
 }
 
@@ -2353,6 +2871,7 @@ export function generateShopItems(
   const shopModels = availableModels.slice(0, 2).map((m) => ({ ...m }));
 
   const ownedBatterIds = new Set(run.lineup.map((b) => b.id));
+  if (run.bench) ownedBatterIds.add(run.bench.id);
   const ownedPitcherIds = new Set(run.pitchers.map((p) => p.id));
 
   // 進階球員權重隨賽季提升
@@ -2409,8 +2928,8 @@ export function generateShopItems(
   const pickedPitcher = pitcherPool[0] ? { ...pitcherPool[0] } : null;
 
   const pickedTactics = shuffle(TACTIC_CARDS, rand).slice(0, 2);
-  // 25% 機率刷出高稀有「工具人轉型特訓（UT 資格證）」
-  const utTrainingAvailable = rand() < 0.25;
+  // 每次進店或刷新，從 8 張特訓改造券池中隨機刷出 1 張
+  const trainingVoucher = rollTrainingVoucher(rand);
 
   return {
     models: shopModels,
@@ -2420,8 +2939,8 @@ export function generateShopItems(
     rerollCost,
     upgradeUsed: false,
     removeUsed: false,
-    utTrainingAvailable,
-    utTrainingUsed: false,
+    trainingVoucher,
+    trainingVoucherUsed: false,
     lastRewardBreakdown: null,
   };
 }
@@ -2437,11 +2956,28 @@ export function finishMatchAndProceed(run: RunState): RunState {
   const newWins = run.wins + (won ? 1 : 0);
   const newLosses = run.losses + (won ? 0 : 1);
 
-  // 清除球員單場暫存加成
-  const cleanLineup = run.lineup.map((b) => ({ ...b, matchPowerBonus: 0, nextAbBonus: 0 }));
+  // 清除球員單場暫存加成（單場代打僅影響 matchLineup，賽後自動還原 run.lineup 與 run.bench）
+  const cleanLineup = run.lineup.map((b) => ({
+    ...b,
+    matchPowerBonus: 0,
+    nextAbBonus: 0,
+    nextAbConBonus: 0,
+    pinchHitEntered: undefined,
+    pinchHitFirstAb: undefined,
+  }));
+  const cleanBench = run.bench
+    ? {
+        ...run.bench,
+        matchPowerBonus: 0,
+        nextAbBonus: 0,
+        nextAbConBonus: 0,
+        pinchHitEntered: undefined,
+        pinchHitFirstAb: undefined,
+      }
+    : null;
 
-  // 魔球效率獎勵檢查
-  const myCost = getTeamTotalCost(cleanLineup, run.pitchers);
+  // 魔球效率獎勵檢查（含板凳半價計薪）
+  const myCost = getTeamTotalCost(cleanLineup, run.pitchers, cleanBench);
   const underBudget = myCost < match.enemyTeam.teamCostRating;
 
   // M17 WAR Compounder 永久疊層
@@ -2465,7 +3001,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
 
   const nextSeasonBatters = { ...(run.seasonBatterStats ?? {}) };
   (match.stats?.batterStats ?? []).forEach((bs) => {
-    const lineupBatter = run.lineup.find((b) => b.id === bs.batterId);
+    const lineupBatter =
+      run.lineup.find((b) => b.id === bs.batterId) ??
+      (run.bench?.id === bs.batterId ? run.bench : undefined);
     const prev = nextSeasonBatters[bs.batterId];
     nextSeasonBatters[bs.batterId] = {
       batterId: bs.batterId,
@@ -2551,7 +3089,9 @@ export function finishMatchAndProceed(run: RunState): RunState {
   const runDiff = won ? Math.min(4, Math.max(0, match.playerScore - match.enemyScore)) : 0;
   const warBonus = underBudget ? 3 : 0;
   const interest = Math.min(5, Math.floor(run.gold / 5));
-  const extraGold = cleanLineup.filter((b) => b.passiveId === 'team_match_gold').length * 2;
+  const extraGold =
+    getTeamBattersWithBench(cleanLineup, cleanBench).filter((b) => b.passiveId === 'team_match_gold')
+      .length * 2;
   const total = base + runDiff + warBonus + interest + extraGold;
 
   const nextRun: RunState = {
@@ -2562,6 +3102,7 @@ export function finishMatchAndProceed(run: RunState): RunState {
     gold: run.gold + total,
     warScore: run.warScore + (won ? 150 : 40) + runDiff * 15 + (underBudget ? 60 : 0),
     lineup: cleanLineup,
+    bench: cleanBench,
     models: updatedModels,
     matchHistory: nextMatchHistory,
     seasonBatterStats: nextSeasonBatters,

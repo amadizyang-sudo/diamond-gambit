@@ -3,7 +3,7 @@ import { LineupSlotRole, RunState } from '../types/game';
 import { getEnemyForStage } from '../data/enemies';
 import { getTeamTotalCost } from '../engine/gameEngine';
 import { LineupStyle } from '../utils/autoLineup';
-import { formatSlotBadge, resolveLineupSlotRole } from '../utils/positions';
+import { formatSlotBadge, planBatterReplacement, resolveLineupSlotRole } from '../utils/positions';
 import { PositionSwapModal } from './PositionSwapModal';
 import { Shuffle, GripVertical, Play, ShieldAlert, Wand2, ArrowLeftRight } from 'lucide-react';
 
@@ -12,6 +12,7 @@ interface DraftViewProps {
   onRedraft: () => void;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
   onChangeSlotRole: (batterIndex: number, targetRole: LineupSlotRole) => void;
+  onSwapWithBench: (lineupIdx: number) => void;
   onAutoArrangeLineup: (style: LineupStyle) => void;
   onStartMatch: () => void;
 }
@@ -29,6 +30,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   onRedraft,
   onReorderBatter,
   onChangeSlotRole,
+  onSwapWithBench,
   onAutoArrangeLineup,
   onStartMatch,
 }) => {
@@ -37,7 +39,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
   const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
 
   const firstEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
-  const myCost = getTeamTotalCost(run.lineup, run.pitchers);
+  const myCost = getTeamTotalCost(run.lineup, run.pitchers, run.bench);
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, idx: number) => {
     setDragIndex(idx);
@@ -77,7 +79,7 @@ export const DraftView: React.FC<DraftViewProps> = ({
             開局隨機選秀報到室（基礎球員庫）
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            系統已隨機分配 <strong className="text-white">1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)</strong> 與 3 名投手。<strong className="text-amber-300">拖曳列位</strong>調整 1～9 棒打序，<strong className="text-cyan-300">點擊守位標籤</strong>可自由調度守備位置！
+            系統已隨機分配 <strong className="text-white">9 先發 (1C+4IF+3OF+1DH) + 1 板凳 + 4 投手 (1SP+2RP+1CP)</strong> 共 14 人名單。<strong className="text-amber-300">拖曳列位</strong>調整棒次，<strong className="text-cyan-300">點擊守位標籤</strong>調度守位，亦可與板凳奇兵互換！
           </p>
         </div>
 
@@ -209,17 +211,86 @@ export const DraftView: React.FC<DraftViewProps> = ({
                     <span title="速度" className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
                       SPD <span className="text-sm">{b.spd}</span>
                     </span>
+                    {run.bench && (
+                      <button
+                        type="button"
+                        draggable={false}
+                        disabled={!planBatterReplacement(run.lineup, idx, run.bench)}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSwapWithBench(idx);
+                        }}
+                        title={
+                          planBatterReplacement(run.lineup, idx, run.bench)
+                            ? `與板凳【${run.bench.name}】互換先發`
+                            : '守位編制不符，無法直接與板凳互換'
+                        }
+                        className="dg-btn px-1.5 py-0.5 text-[10px] font-sans bg-indigo-500/20 border-indigo-400/50 text-indigo-200 hover:bg-indigo-500/35"
+                      >
+                        ⇄板凳
+                      </button>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
+
+          {/* Bench Batter Slot */}
+          {run.bench && (
+            <div className="mt-1 pt-2 border-t border-white/15 space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-black text-indigo-300">
+                  板凳奇兵（1 Bench • 半價計薪 {Math.floor(run.bench.cost * 0.5)}G / 原價 {run.bench.cost}G）
+                </span>
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  每場限代打 1 次・團隊光環 (team_*) 坐板凳依然生效
+                </span>
+              </div>
+              <div className="p-2 rounded border border-indigo-400/40 bg-indigo-950/30 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 font-black text-[10px] shrink-0">
+                    BENCH
+                  </span>
+                  <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black shrink-0 ${POS_STYLE[run.bench.position]}`}>
+                    {run.bench.position}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                      <span>{run.bench.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-slate-200">
+                        {run.bench.bats === 'S' ? '兩打' : run.bench.bats === 'L' ? '左打' : '右打'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] truncate">
+                      {run.bench.passiveDesc}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0 ml-auto">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                    CON <span className="text-sm">{run.bench.con}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                    EYE <span className="text-sm">{run.bench.eye}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                    PWR <span className="text-sm">{run.bench.pwr}</span>
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                    SPD <span className="text-sm">{run.bench.spd}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right: Pitching Staff & Match 1 Scout Report */}
         <div className="lg:col-span-4 flex flex-col gap-3">
           <div className="dg-panel p-3 flex flex-col gap-2">
-            <span className="text-sm font-black text-sky-300">投手輪值與牛棚（1 先發 + 2 後援）</span>
+            <span className="text-sm font-black text-sky-300">投手輪值與牛棚（1 先發 + 2 中繼 + 1 守護神）</span>
             {run.pitchers.map((p) => (
               <div
                 key={p.id}

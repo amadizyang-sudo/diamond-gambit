@@ -13,11 +13,18 @@ import {
   SabermetricModel,
   TacticCardDef,
   ThemeId,
+  VoucherTarget,
 } from './types/game';
 import { generateRandomStarterRoster } from './data/players';
 import { createCardInstance, createStarterDeck } from './data/tactics';
 import { SABERMETRIC_MODELS } from './data/models';
 import { getEnemyForStage } from './data/enemies';
+import {
+  applyVoucherToBatter,
+  applyVoucherToPitcher,
+  checkVoucherBatterEligibility,
+  checkVoucherPitcherEligibility,
+} from './data/vouchers';
 import {
   finishMatchAndProceed,
   generateShopItems,
@@ -26,14 +33,11 @@ import {
   resolveAtBat,
   shuffle,
   switchPlayerPitcher,
+  triggerPinchHit,
 } from './engine/gameEngine';
 import { createSeededRng, generateRandomSeed, normalizeSeed } from './utils/rng';
 import { generateAutoLineup, LineupStyle } from './utils/autoLineup';
-import {
-  canConvertToUt,
-  planBatterReplacement,
-  planSlotReassignment,
-} from './utils/positions';
+import { planBatterReplacement, planSlotReassignment } from './utils/positions';
 import { soundEngine } from './audio/soundEngine';
 import { TitleScreen } from './components/TitleScreen';
 import { TopBar } from './components/TopBar';
@@ -70,7 +74,7 @@ function makeTx(
 function createInitialTitleState(): RunState {
   const seed = generateRandomSeed(6);
   const rng = createSeededRng(seed, 0);
-  const { lineup, pitchers } = generateRandomStarterRoster(rng.next);
+  const { lineup, bench, pitchers } = generateRandomStarterRoster(rng.next);
   return {
     screen: 'title',
     theme: 'retro',
@@ -87,6 +91,7 @@ function createInitialTitleState(): RunState {
     warScore: 0,
     redraftsLeft: 1,
     lineup,
+    bench,
     pitchers,
     models: [],
     deck: createStarterDeck(),
@@ -105,18 +110,37 @@ function loadSavedRun(): RunState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RunState;
     if (parsed && parsed.lineup && parsed.lineup.length === 9) {
+      const migratedBench = parsed.bench ?? null;
       const migratedMatch = parsed.match
         ? {
             ...parsed.match,
+            matchLineup:
+              parsed.match.matchLineup && parsed.match.matchLineup.length === 9
+                ? parsed.match.matchLineup
+                : parsed.lineup,
+            matchBench:
+              parsed.match.matchBench !== undefined ? parsed.match.matchBench : migratedBench,
+            pinchHitUsed: parsed.match.pinchHitUsed ?? false,
+            emergencyCatcher: parsed.match.emergencyCatcher ?? false,
+            pitcherSwitchesUsed: parsed.match.pitcherSwitchesUsed ?? 0,
             autoSimMode: parsed.match.autoSimMode ?? ('off' as AutoSimMode),
+          }
+        : null;
+      const migratedShop = parsed.shop
+        ? {
+            ...parsed.shop,
+            trainingVoucher: parsed.shop.trainingVoucher ?? null,
+            trainingVoucherUsed: parsed.shop.trainingVoucherUsed ?? false,
           }
         : null;
       return {
         ...parsed,
+        bench: migratedBench,
         difficulty: parsed.difficulty ?? 'pro',
         seed: parsed.seed || generateRandomSeed(6),
         rngStep: parsed.rngStep ?? 0,
         match: migratedMatch,
+        shop: migratedShop,
         matchHistory: parsed.matchHistory ?? [],
         rosterTransactions: parsed.rosterTransactions ?? [],
         seasonBatterStats: parsed.seasonBatterStats ?? {},
@@ -166,7 +190,7 @@ export function App() {
     soundEngine.playCardFlip();
     const chosenSeed = normalizeSeed(explicitSeed !== undefined ? explicitSeed : seedInput);
     const rng = createSeededRng(chosenSeed, 0);
-    const { lineup, pitchers } = generateRandomStarterRoster(rng.next);
+    const { lineup, bench, pitchers } = generateRandomStarterRoster(rng.next);
     const commonModels = shuffle(
       SABERMETRIC_MODELS.filter((m) => m.rarity === 'common'),
       rng.next
@@ -177,7 +201,7 @@ export function App() {
       makeTx(
         1,
         'draft',
-        `開局隨機抽籤完成（種子 ${chosenSeed}）：先發投手【${pitchers[0].name}】、中心四棒【${lineup[3].name}】${
+        `開局隨機抽籤完成（種子 ${chosenSeed}）：先發投手【${pitchers[0].name}】、中心四棒【${lineup[3].name}】、板凳奇兵【${bench.name}】${
           starterModel[0] ? `、起始模型【${starterModel[0].name}】` : ''
         }`
       ),
@@ -193,6 +217,7 @@ export function App() {
       rngStep: rng.getStep(),
       screen: 'draft',
       lineup,
+      bench,
       pitchers,
       models: starterModel,
       deck: createStarterDeck(),
@@ -241,10 +266,11 @@ export function App() {
     soundEngine.playCardFlip();
     setRun((prev) => {
       const rng = createSeededRng(prev.seed, prev.rngStep);
-      const { lineup, pitchers } = generateRandomStarterRoster(rng.next);
+      const { lineup, bench, pitchers } = generateRandomStarterRoster(rng.next);
       return {
         ...prev,
         lineup,
+        bench,
         pitchers,
         rngStep: rng.getStep(),
         redraftsLeft: prev.redraftsLeft - 1,
@@ -253,9 +279,33 @@ export function App() {
           makeTx(
             1,
             'draft',
-            `使用開局重骰：新先發投手【${pitchers[0].name}】、新四棒【${lineup[3].name}】`
+            `使用開局重骰：新先發投手【${pitchers[0].name}】、新四棒【${lineup[3].name}】、板凳【${bench.name}】`
           ),
         ],
+      };
+    });
+  };
+
+  const handleSwapWithBench = (lineupIdx: number) => {
+    if (!run.bench || lineupIdx < 0 || lineupIdx >= run.lineup.length) return;
+    const plan = planBatterReplacement(run.lineup, lineupIdx, run.bench);
+    if (!plan) return;
+    soundEngine.playCardFlip();
+    setRun((prev) => {
+      if (!prev.bench) return prev;
+      const livePlan = planBatterReplacement(prev.lineup, lineupIdx, prev.bench);
+      if (!livePlan) return prev;
+      const outgoing = prev.lineup[lineupIdx];
+      const incoming = prev.bench;
+      const nextLineup = prev.lineup.map((b, idx) =>
+        idx === lineupIdx
+          ? { ...incoming, slotRole: livePlan.roles[idx] }
+          : { ...b, slotRole: livePlan.roles[idx] }
+      );
+      return {
+        ...prev,
+        lineup: nextLineup,
+        bench: { ...outgoing, slotRole: undefined },
       };
     });
   };
@@ -370,6 +420,11 @@ export function App() {
     setRun((prev) => switchPlayerPitcher(prev, pitcherIdx));
   };
 
+  const handlePinchHit = () => {
+    soundEngine.playMultiplierChime(2);
+    setRun((prev) => triggerPinchHit(prev));
+  };
+
   const handleSetAutoSimMode = (mode: AutoSimMode) => {
     setRun((prev) => {
       if (!prev.match) return prev;
@@ -437,17 +492,49 @@ export function App() {
     soundEngine.playCardFlip();
   };
 
-  const handleBuyBatter = (batter: Batter, replaceIdx: number) => {
+  const handleBuyBatter = (batter: Batter, replaceTarget: number | 'bench') => {
     if (run.gold < batter.cost || !run.shop) return;
-    const plan = planBatterReplacement(run.lineup, replaceIdx, batter);
+    if (replaceTarget === 'bench') {
+      soundEngine.playGold();
+      setRun((prev) => {
+        const oldBench = prev.bench;
+        const badgeBonus = oldBench?.trainingBadge ? 2 : 0;
+        const refund = oldBench ? 1 + badgeBonus : 0;
+        const bonusNote = badgeBonus > 0 ? '（含徽章培訓補償 +2G）' : '';
+        return {
+          ...prev,
+          gold: prev.gold - batter.cost + refund,
+          bench: { ...batter, slotRole: undefined },
+          rosterTransactions: [
+            ...prev.rosterTransactions,
+            makeTx(
+              prev.stage,
+              'batter',
+              oldBench
+                ? `簽下板凳打者 [${batter.position}]【${batter.name}】（${batter.cost}G），替換板凳【${oldBench.name}】（退回 +${refund}G${bonusNote}）`
+                : `簽下板凳打者 [${batter.position}]【${batter.name}】（${batter.cost}G）`
+            ),
+          ],
+          shop: prev.shop
+            ? { ...prev.shop, batters: prev.shop.batters.filter((b) => b.id !== batter.id) }
+            : null,
+        };
+      });
+      return;
+    }
+
+    const plan = planBatterReplacement(run.lineup, replaceTarget, batter);
     if (!plan) return;
     soundEngine.playGold();
     setRun((prev) => {
-      const livePlan = planBatterReplacement(prev.lineup, replaceIdx, batter);
+      const livePlan = planBatterReplacement(prev.lineup, replaceTarget, batter);
       if (!livePlan) return prev;
-      const oldBatter = prev.lineup[replaceIdx];
+      const oldBatter = prev.lineup[replaceTarget];
+      const badgeBonus = oldBatter.trainingBadge ? 2 : 0;
+      const refund = 1 + badgeBonus;
+      const bonusNote = badgeBonus > 0 ? '，含徽章培訓補償 +2G' : '';
       const nextLineup = prev.lineup.map((b, idx) =>
-        idx === replaceIdx
+        idx === replaceTarget
           ? { ...batter, slotRole: livePlan.roles[idx] }
           : { ...b, slotRole: livePlan.roles[idx] }
       );
@@ -459,14 +546,14 @@ export function App() {
           : '';
       return {
         ...prev,
-        gold: prev.gold - batter.cost + 1,
+        gold: prev.gold - batter.cost + refund,
         lineup: nextLineup,
         rosterTransactions: [
           ...prev.rosterTransactions,
           makeTx(
             prev.stage,
             'batter',
-            `簽下打者 [${batter.position}]【${batter.name}】（${batter.cost}G，站位 ${livePlan.targetRole}），替換第 ${replaceIdx + 1} 棒【${oldBatter.name}】${shiftNote}`
+            `簽下打者 [${batter.position}]【${batter.name}】（${batter.cost}G，站位 ${livePlan.targetRole}），替換第 ${replaceTarget + 1} 棒【${oldBatter.name}】（退回 +${refund}G${bonusNote}）${shiftNote}`
           ),
         ],
         shop: prev.shop
@@ -482,17 +569,20 @@ export function App() {
     setRun((prev) => {
       const nextPitchers = [...prev.pitchers];
       const oldPitcher = nextPitchers[replaceIdx];
+      const badgeBonus = oldPitcher?.trainingBadge ? 2 : 0;
+      const refund = 1 + badgeBonus;
+      const bonusNote = badgeBonus > 0 ? '，含徽章培訓補償 +2G' : '';
       nextPitchers[replaceIdx] = { ...pitcher };
       return {
         ...prev,
-        gold: prev.gold - pitcher.cost + 1,
+        gold: prev.gold - pitcher.cost + refund,
         pitchers: nextPitchers,
         rosterTransactions: [
           ...prev.rosterTransactions,
           makeTx(
             prev.stage,
             'pitcher',
-            `簽下投手 [${pitcher.role}]【${pitcher.name}】（${pitcher.cost}G），替換【${oldPitcher.name}】`
+            `簽下投手 [${pitcher.role}]【${pitcher.name}】（${pitcher.cost}G），替換【${oldPitcher.name}】（退回 +${refund}G${bonusNote}）`
           ),
         ],
         shop: prev.shop ? { ...prev.shop, pitcher: null } : null,
@@ -535,47 +625,65 @@ export function App() {
     }));
   };
 
-  const handleConvertBatterToUt = (batterIdx: number) => {
-    if (
-      run.gold < 6 ||
-      !run.shop ||
-      !run.shop.utTrainingAvailable ||
-      run.shop.utTrainingUsed
-    ) {
-      return;
-    }
-    const target = run.lineup[batterIdx];
-    if (!target || !canConvertToUt(target)) return;
+  const handleApplyTrainingVoucher = (target: VoucherTarget) => {
+    const voucher = run.shop?.trainingVoucher;
+    if (!voucher || run.shop?.trainingVoucherUsed || run.gold < voucher.price) return;
+
     soundEngine.playMultiplierChime(4);
     setRun((prev) => {
-      if (!prev.shop || !prev.shop.utTrainingAvailable || prev.shop.utTrainingUsed) return prev;
-      const curr = prev.lineup[batterIdx];
-      if (!curr || !canConvertToUt(curr)) return prev;
-      const oldPos = curr.position;
-      const nextCost = curr.cost + 1;
-      const nextLineup = prev.lineup.map((b, idx) =>
-        idx === batterIdx
-          ? {
-              ...b,
-              position: 'UT' as const,
-              cost: nextCost,
-              convertedToUt: true,
-            }
-          : b
-      );
+      const liveVoucher = prev.shop?.trainingVoucher;
+      if (!liveVoucher || prev.shop?.trainingVoucherUsed || prev.gold < liveVoucher.price) {
+        return prev;
+      }
+
+      if (target.kind === 'lineup') {
+        const curr = prev.lineup[target.index];
+        if (!curr || !checkVoucherBatterEligibility(liveVoucher, curr).ok) return prev;
+        const { updated, txSummary } = applyVoucherToBatter(liveVoucher, curr);
+        const nextLineup = prev.lineup.map((b, idx) => (idx === target.index ? updated : b));
+        return {
+          ...prev,
+          gold: prev.gold - liveVoucher.price,
+          lineup: nextLineup,
+          rosterTransactions: [
+            ...prev.rosterTransactions,
+            makeTx(prev.stage, 'batter', txSummary),
+          ],
+          shop: { ...prev.shop!, trainingVoucherUsed: true },
+        };
+      }
+
+      if (target.kind === 'bench') {
+        const curr = prev.bench;
+        if (!curr || !checkVoucherBatterEligibility(liveVoucher, curr).ok) return prev;
+        const { updated, txSummary } = applyVoucherToBatter(liveVoucher, curr);
+        return {
+          ...prev,
+          gold: prev.gold - liveVoucher.price,
+          bench: updated,
+          rosterTransactions: [
+            ...prev.rosterTransactions,
+            makeTx(prev.stage, 'batter', `${txSummary}（板凳席）`),
+          ],
+          shop: { ...prev.shop!, trainingVoucherUsed: true },
+        };
+      }
+
+      const currPitcher = prev.pitchers[target.index];
+      if (!currPitcher || !checkVoucherPitcherEligibility(liveVoucher, currPitcher).ok) {
+        return prev;
+      }
+      const { updated, txSummary } = applyVoucherToPitcher(liveVoucher, currPitcher);
+      const nextPitchers = prev.pitchers.map((p, idx) => (idx === target.index ? updated : p));
       return {
         ...prev,
-        gold: prev.gold - 6,
-        lineup: nextLineup,
+        gold: prev.gold - liveVoucher.price,
+        pitchers: nextPitchers,
         rosterTransactions: [
           ...prev.rosterTransactions,
-          makeTx(
-            prev.stage,
-            'batter',
-            `工具人轉型特訓：【${curr.name}】由 ${oldPos} 轉職為 UT★（可守 IF/OF/DH，身價 ${curr.cost}G→${nextCost}G）`
-          ),
+          makeTx(prev.stage, 'pitcher', txSummary),
         ],
-        shop: { ...prev.shop, utTrainingUsed: true },
+        shop: { ...prev.shop!, trainingVoucherUsed: true },
       };
     });
   };
@@ -589,6 +697,10 @@ export function App() {
       const nextShop = generateShopItems(prev, prev.shop.rerollCost + 1, rng.next);
       nextShop.upgradeUsed = prev.shop.upgradeUsed;
       nextShop.removeUsed = prev.shop.removeUsed;
+      nextShop.trainingVoucherUsed = prev.shop.trainingVoucherUsed;
+      if (prev.shop.trainingVoucherUsed) {
+        nextShop.trainingVoucher = prev.shop.trainingVoucher;
+      }
       nextShop.lastRewardBreakdown = prev.shop.lastRewardBreakdown;
       return {
         ...prev,
@@ -664,6 +776,7 @@ export function App() {
           onRedraft={handleRedraft}
           onReorderBatter={handleReorderBatter}
           onChangeSlotRole={handleChangeSlotRole}
+          onSwapWithBench={handleSwapWithBench}
           onAutoArrangeLineup={handleAutoArrangeLineup}
           onStartMatch={handleStartMatch}
         />
@@ -675,6 +788,7 @@ export function App() {
           onPlayCard={handlePlayCard}
           onResolveAtBat={handleResolveAtBat}
           onSwitchPitcher={handleSwitchPitcher}
+          onPinchHit={handlePinchHit}
           onSetAutoSimMode={handleSetAutoSimMode}
           onDismissAutoPause={handleDismissAutoPause}
           onFinishMatch={handleFinishMatch}
@@ -690,9 +804,10 @@ export function App() {
           onBuyTactic={handleBuyTactic}
           onUpgradeCard={handleUpgradeCard}
           onRemoveCard={handleRemoveCard}
-          onConvertBatterToUt={handleConvertBatterToUt}
+          onApplyTrainingVoucher={handleApplyTrainingVoucher}
           onReorderBatter={handleReorderBatter}
           onChangeSlotRole={handleChangeSlotRole}
+          onSwapWithBench={handleSwapWithBench}
           onAutoArrangeLineup={handleAutoArrangeLineup}
           onRerollShop={handleRerollShop}
           onNextMatch={handleStartMatch}
@@ -737,6 +852,7 @@ export function App() {
           canReorder={run.screen === 'draft' || run.screen === 'shop'}
           onReorderBatter={handleReorderBatter}
           onChangeSlotRole={handleChangeSlotRole}
+          onSwapWithBench={handleSwapWithBench}
           onAutoArrangeLineup={handleAutoArrangeLineup}
           onClose={() => setShowRosterModal(false)}
         />

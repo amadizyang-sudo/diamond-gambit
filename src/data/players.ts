@@ -27,13 +27,14 @@ function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
 }
 
 /**
- * 開局隨機分配（從基礎庫抽出：1C + 4IF + 3OF + 1DH = 9 打者，與 1SP + 2RP/CP = 3 投手）
+ * 開局隨機分配（從基礎庫抽出：1C + 4IF + 3OF + 1DH = 9 先發 + 1 板凳，與 1SP + 2RP + 1CP = 4 投手，共 14 人）
  * 並內建防卡死保底（至少 1 名 EYE>=72、1 名 PWR>=72、1 名 SPD>=75）與建議棒次排序
  */
 export function generateRandomStarterRoster(
   rand: () => number = Math.random
-): { lineup: Batter[]; pitchers: Pitcher[] } {
+): { lineup: Batter[]; bench: Batter; pitchers: Pitcher[] } {
   let chosenBatters: Batter[] = [];
+  let chosenBench: Batter = { ...BASIC_BATTERS[0] };
 
   for (let attempt = 0; attempt < 30; attempt++) {
     const catchers = shuffle(BASIC_BATTERS.filter((b) => b.position === 'C'), rand);
@@ -77,6 +78,7 @@ export function generateRandomStarterRoster(
       rand
     );
     const dhPick: Batter = { ...remainingPool[0], slotRole: 'DH' as LineupSlotRole };
+    const benchPick: Batter = { ...remainingPool[1], slotRole: undefined };
 
     const candidate = [cPick, ...ifPicks, ...ofPicks, dhPick];
     const hasEye = candidate.some((b) => b.eye >= 72);
@@ -84,16 +86,36 @@ export function generateRandomStarterRoster(
     const hasSpd = candidate.some((b) => b.spd >= 75);
 
     chosenBatters = candidate;
+    chosenBench = benchPick;
     if (hasEye && hasPwr && hasSpd) break;
   }
 
   // 依《自動排棒次演算法規格書》現代數據流自動排定初始 1～9 棒
   const orderedLineup = generateAutoLineup(chosenBatters, 'MODERN', true);
 
-  // 投手抽籤：1 SP + 2 RP/CP
+  // 投手抽籤：1 SP + 2 RP + 1 CP（共 4 名投手）
   const sps = shuffle(BASIC_PITCHERS.filter((p) => p.role === 'SP'), rand);
-  const relievers = shuffle(BASIC_PITCHERS.filter((p) => p.role !== 'SP'), rand);
-  const pitchers: Pitcher[] = [{ ...sps[0] }, { ...relievers[0] }, { ...relievers[1] }];
+  const rps = shuffle(BASIC_PITCHERS.filter((p) => p.role === 'RP'), rand);
+  const cps = shuffle(BASIC_PITCHERS.filter((p) => p.role === 'CP'), rand);
+  const pickedPitchers: Pitcher[] = [{ ...sps[0] }];
+  const pickedPitcherIds = new Set<string>([sps[0].id]);
 
-  return { lineup: orderedLineup, pitchers };
+  for (const rp of rps.slice(0, 2)) {
+    pickedPitchers.push({ ...rp });
+    pickedPitcherIds.add(rp.id);
+  }
+  if (cps[0]) {
+    pickedPitchers.push({ ...cps[0] });
+    pickedPitcherIds.add(cps[0].id);
+  }
+  // 保底補滿 4 名投手
+  const restPitchers = shuffle(
+    BASIC_PITCHERS.filter((p) => !pickedPitcherIds.has(p.id)),
+    rand
+  );
+  while (pickedPitchers.length < 4 && restPitchers.length > 0) {
+    pickedPitchers.push({ ...restPitchers.pop()! });
+  }
+
+  return { lineup: orderedLineup, bench: chosenBench, pitchers: pickedPitchers };
 }

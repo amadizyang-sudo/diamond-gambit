@@ -13,7 +13,7 @@
       "pwr": 40,
       "spd": 38,
       "passiveId": "empty_eye",
-      "passiveDesc": "壘上無人時，選球 EYE 額外 +15"
+      "passiveDesc": "壘上無人時 EYE +15；自身獲得保送時，本半局敵方投手控球 CTL -10"
     },
     {
       "id": "B16",
@@ -118,7 +118,7 @@
       "pwr": 42,
       "spd": 58,
       "passiveId": "revenge_k",
-      "passiveDesc": "若被三振，下次上場時進攻威力 +35"
+      "passiveDesc": "若本場前次打席未上壘（OUT 或 K），本打席 CON +12 且威力 +25"
     },
     {
       "id": "B10",
@@ -134,21 +134,6 @@
       "spd": 25,
       "passiveId": "two_out_bomb",
       "passiveDesc": "兩出局時，PWR 額外 +25 且進攻倍率 ×1.25"
-    },
-    {
-      "id": "B12",
-      "name": "左殺重錘手",
-      "nickname": "專打左投",
-      "position": "IF",
-      "bats": "R",
-      "tag": "右打專武",
-      "cost": 3,
-      "con": 54,
-      "eye": 52,
-      "pwr": 78,
-      "spd": 42,
-      "passiveId": "vs_lefty",
-      "passiveDesc": "面對左投時，進攻倍率 ×1.35"
     },
     {
       "id": "B15",
@@ -211,21 +196,6 @@
       "passiveDesc": "若上壘，下一棒自動獲得進攻倍率 ×1.3"
     },
     {
-      "id": "B09",
-      "name": "推打小張",
-      "nickname": "穩健左右打",
-      "position": "OF",
-      "bats": "S",
-      "tag": "巧打型",
-      "cost": 3,
-      "con": 74,
-      "eye": 60,
-      "pwr": 38,
-      "spd": 62,
-      "passiveId": "balanced_boost",
-      "passiveDesc": "選擇「全面應對」時，額外獲得進攻倍率 ×1.2"
-    },
-    {
       "id": "B11",
       "name": "老將「拉打叔」",
       "nickname": "專打右投",
@@ -253,7 +223,7 @@
       "pwr": 58,
       "spd": 50,
       "passiveId": "sac_fly_specialist",
-      "passiveDesc": "三壘有人且 <2 出局時，SF 權重額外 +35"
+      "passiveDesc": "得點圈有人（二或三壘）時威力 +15；三壘有人 <2 出局 SF 權重 +45"
     },
     {
       "id": "B14",
@@ -283,7 +253,7 @@
       "pwr": 70,
       "spd": 64,
       "passiveId": "gambler_guess",
-      "passiveDesc": "球路猜拳猜中倍率升至 ×1.85（猜錯降為 ×0.65）"
+      "passiveDesc": "猜中 ×1.85，猜錯 ×0.65（若持有模型 M15 球探暗號室，猜中升至 ×2.35、猜錯 ×0.75）"
     },
     {
       "id": "B20",
@@ -298,7 +268,37 @@
       "pwr": 42,
       "spd": 68,
       "passiveId": "utility_slot_adapt",
-      "passiveDesc": "依站位補洞：站 IF 守備全隊壓制 +12；站 OF 壘上有人倍率 ×1.25；站 DH 上壘獲得 +1G"
+      "passiveDesc": "站 IF 全隊壓制 +12；站 OF 壘上有人 ×1.25；站 DH 上壘 +1G"
+    },
+    {
+      "id": "B21",
+      "name": "老邁代打重砲",
+      "nickname": "代打重砲",
+      "position": "DH",
+      "bats": "R",
+      "tag": "指定重砲",
+      "cost": 3,
+      "con": 46,
+      "eye": 66,
+      "pwr": 80,
+      "spd": 20,
+      "passiveId": "dh_or_pinch_power",
+      "passiveDesc": "站 DH 與代打時進攻威力 +15；非 DH 守位時威力 -15"
+    },
+    {
+      "id": "B22",
+      "name": "紅土多面手「阿明」",
+      "nickname": "板凳奇兵",
+      "position": "UT",
+      "bats": "L",
+      "tag": "萬能工具人",
+      "cost": 3,
+      "con": 60,
+      "eye": 58,
+      "pwr": 48,
+      "spd": 72,
+      "passiveId": "utility_bench_spark",
+      "passiveDesc": "站 IF 雙殺率 +8%；站 OF 速度視作 +12；作為板凳代打上場本打席 ×1.35"
     }
   ],
   "BASIC_PITCHERS": [
@@ -328,7 +328,7 @@
       "sta": 85,
       "fastballRate": 75,
       "passiveId": "sp_fastball_king",
-      "passiveDesc": "選擇「內角火球」時，壓制力額外 +15"
+      "passiveDesc": "選「內角火球」壓制 +20，且本打席三振權重 wK +10"
     },
     {
       "id": "P03",
@@ -385,6 +385,34 @@
       "fastballRate": 80,
       "passiveId": "cp_final_inning",
       "passiveDesc": "最後一局登板壓制倍率 ×1.5，但保送權重略增"
+    },
+    {
+      "id": "P07",
+      "name": "側投滑球終結者",
+      "role": "CP",
+      "throws": "R",
+      "tag": "側投滑球",
+      "cost": 4,
+      "stf": 76,
+      "ctl": 74,
+      "sta": 45,
+      "fastballRate": 25,
+      "passiveId": "cp_breaking_ace",
+      "passiveDesc": "最後一局登板選「邊角引誘」時，壓制 ×1.45 且三振權重 wK +15"
+    },
+    {
+      "id": "P08",
+      "name": "暗影左腕關門者",
+      "role": "CP",
+      "throws": "L",
+      "tag": "左殺關門",
+      "cost": 4,
+      "stf": 80,
+      "ctl": 64,
+      "sta": 45,
+      "fastballRate": 55,
+      "passiveId": "cp_lefty_specialist",
+      "passiveDesc": "最後一局登板對左打壓制 ×1.6；若首打席抓下出局數，本半局全隊壓制 +15"
     }
   ]
 }

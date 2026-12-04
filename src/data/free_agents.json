@@ -170,10 +170,10 @@
       "cost": 5,
       "con": 64,
       "eye": 60,
-      "pwr": 68,
+      "pwr": 74,
       "spd": 70,
       "passiveId": "k_powers_batter",
-      "passiveDesc": "每次我方守備抓下三振，本場他自身威力永久 +15",
+      "passiveDesc": "每次我方守備 K，本場自身威力永久 +20（3 局制下改為 +30）",
       "isAdvanced": true
     },
     {

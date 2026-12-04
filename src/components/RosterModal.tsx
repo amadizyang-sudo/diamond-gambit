@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { LineupSlotRole, RunState } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
+import { TRAINING_BADGE_META } from '../data/vouchers';
 import { LineupStyle } from '../utils/autoLineup';
-import { formatSlotBadge, resolveLineupSlotRole } from '../utils/positions';
+import { formatSlotBadge, planBatterReplacement, resolveLineupSlotRole } from '../utils/positions';
 import { PositionSwapModal } from './PositionSwapModal';
 import { X, GripVertical, Wand2, ArrowLeftRight } from 'lucide-react';
 
@@ -11,6 +12,7 @@ interface RosterModalProps {
   canReorder: boolean;
   onReorderBatter: (fromIndex: number, toIndex: number) => void;
   onChangeSlotRole: (batterIndex: number, targetRole: LineupSlotRole) => void;
+  onSwapWithBench: (lineupIdx: number) => void;
   onAutoArrangeLineup: (style: LineupStyle) => void;
   onClose: () => void;
 }
@@ -28,6 +30,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
   canReorder,
   onReorderBatter,
   onChangeSlotRole,
+  onSwapWithBench,
   onAutoArrangeLineup,
   onClose,
 }) => {
@@ -53,7 +56,11 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                       : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
                   }`}
                 >
-                  {t === 'lineup' ? '9 人打序' : t === 'pitchers' ? '投手牛棚' : `戰術牌庫 (${run.deck.length})`}
+                  {t === 'lineup'
+                    ? '9 先發 + 板凳'
+                    : t === 'pitchers'
+                    ? `投手牛棚 (${run.pitchers.length})`
+                    : `戰術牌庫 (${run.deck.length})`}
                 </button>
               ))}
             </div>
@@ -173,8 +180,26 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                         </span>
                       )}
                       <div className="min-w-0">
-                        <div className="font-bold text-white">
-                          {b.name} ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左打' : '右打'}) • {b.cost}G
+                        <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {b.name} ({b.bats === 'S' ? '兩打' : b.bats === 'L' ? '左打' : '右打'}) • {b.cost}G
+                          </span>
+                          {b.stealSignTrained && (
+                            <span
+                              title="球探暗號特訓：站上二壘時全隊免費揭露敵投球路"
+                              className="text-[10px] px-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200"
+                            >
+                              🔍二壘暗號
+                            </span>
+                          )}
+                          {b.trainingBadge && (
+                            <span
+                              title={TRAINING_BADGE_META[b.trainingBadge].desc}
+                              className={`text-[10px] px-1 rounded border font-bold ${TRAINING_BADGE_META[b.trainingBadge].badgeClass}`}
+                            >
+                              {TRAINING_BADGE_META[b.trainingBadge].short}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-[var(--text-muted)]">{b.passiveDesc}</div>
                       </div>
@@ -192,10 +217,78 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300" title="速度 SPD">
                         SPD <span className="text-sm">{b.spd}</span>
                       </span>
+                      {canReorder && run.bench && (
+                        <button
+                          type="button"
+                          draggable={false}
+                          disabled={!planBatterReplacement(run.lineup, idx, run.bench)}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSwapWithBench(idx);
+                          }}
+                          className="dg-btn px-1.5 py-0.5 text-[10px] font-sans bg-indigo-500/20 border-indigo-400/50 text-indigo-200"
+                        >
+                          ⇄板凳
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
               })}
+
+              {run.bench && (
+                <div className="mt-2 pt-2 border-t border-white/15">
+                  <div className="text-xs font-black text-indigo-300 mb-1.5">
+                    板凳奇兵（半價計薪 {Math.floor(run.bench.cost * 0.5)}G • 團隊光環坐板凳依然生效）
+                  </div>
+                  <div className="p-2 rounded border border-indigo-400/40 bg-indigo-950/30 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 font-black text-[10px] shrink-0">
+                        BENCH
+                      </span>
+                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${POS_STYLE[run.bench.position]}`}>
+                        {run.bench.convertedToUt ? 'UT★' : run.bench.position}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {run.bench.name} ({run.bench.bats === 'S' ? '兩打' : run.bench.bats === 'L' ? '左打' : '右打'}) • {run.bench.cost}G
+                          </span>
+                          {run.bench.stealSignTrained && (
+                            <span className="text-[10px] px-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200">
+                              🔍二壘暗號
+                            </span>
+                          )}
+                          {run.bench.trainingBadge && (
+                            <span
+                              title={TRAINING_BADGE_META[run.bench.trainingBadge].desc}
+                              className={`text-[10px] px-1 rounded border font-bold ${TRAINING_BADGE_META[run.bench.trainingBadge].badgeClass}`}
+                            >
+                              {TRAINING_BADGE_META[run.bench.trainingBadge].short}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">{run.bench.passiveDesc}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                        CON <span className="text-sm">{run.bench.con}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                        EYE <span className="text-sm">{run.bench.eye}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                        PWR <span className="text-sm">{run.bench.pwr}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                        SPD <span className="text-sm">{run.bench.spd}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -205,11 +298,26 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                 key={p.id}
                 className="p-3 rounded bg-black/30 border border-white/10 text-xs space-y-1"
               >
-                <div className="flex items-center justify-between font-bold text-white">
-                  <span>
-                    [{p.role}] {p.name} ({p.throws === 'L' ? '左投' : '右投'})
+                <div className="flex items-center justify-between font-bold text-white gap-2">
+                  <span className="flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      [{p.role}] {p.name} ({p.throws === 'L' ? '左投' : '右投'})
+                    </span>
+                    {p.ironArmTrained && (
+                      <span className="text-[10px] px-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200">
+                        💪鋼鐵手臂
+                      </span>
+                    )}
+                    {p.trainingBadge && (
+                      <span
+                        title={TRAINING_BADGE_META[p.trainingBadge].desc}
+                        className={`text-[10px] px-1 rounded border font-bold ${TRAINING_BADGE_META[p.trainingBadge].badgeClass}`}
+                      >
+                        {TRAINING_BADGE_META[p.trainingBadge].short}
+                      </span>
+                    )}
                   </span>
-                  <span className="font-mono text-amber-300">{p.cost}G</span>
+                  <span className="font-mono text-amber-300 shrink-0">{p.cost}G</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs font-black">
                   <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">

@@ -9,8 +9,12 @@ const REQUIRED_QUOTAS: Record<LineupSlotRole, number> = {
   DH: 1,
 };
 
-/** 具有站位敏感被動的工具人，調度時優先保護其現有站位不被隨意改動 */
-const SLOT_SENSITIVE_PASSIVES = new Set(['utility_slot_adapt', 'super_utility_swiss']);
+/** 具有站位敏感被動的工具人，調度時的移動懲罰權重（越大越保護其現有站位不被隨意改動） */
+const SLOT_SENSITIVE_PENALTY_WEIGHTS: Record<string, number> = {
+  utility_slot_adapt: 20,
+  super_utility_swiss: 100,
+};
+const SLOT_SENSITIVE_PASSIVES = new Set(Object.keys(SLOT_SENSITIVE_PENALTY_WEIGHTS));
 
 /**
  * 判斷指定守位的打者是否可放置於目標先發格位（slot）
@@ -134,11 +138,11 @@ function solveMinimumShiftAssignment(
     const batter = lineup[idx];
     const curRole = currentRoles[idx];
     const isFree = idx === freeIndex;
-    const isSensitive = SLOT_SENSITIVE_PASSIVES.has(batter.passiveId);
+    const sensitiveWeight = SLOT_SENSITIVE_PENALTY_WEIGHTS[batter.passiveId] ?? 1;
 
     for (const role of candidateRolesMap[idx]) {
       if (quotas[role] <= 0) continue;
-      const moveCost = isFree || role === curRole ? 0 : isSensitive ? 100 : 1;
+      const moveCost = isFree || role === curRole ? 0 : sensitiveWeight;
       if (costSoFar + moveCost >= bestCost) continue;
 
       assigned[idx] = role;
