@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ClashCalculation, OutcomeProbabilities } from '../types/game';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 
 interface ProbabilityBarProps {
   current: ClashCalculation;
@@ -147,14 +147,24 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
   preview,
   isPlayerOffense,
 }) => {
+  // 手機窄螢幕預設精簡 3 格，電腦預設詳細 9 格，隨時可一鍵切換
+  const [compactMode, setCompactMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
   const active = preview ?? current;
   const isPreviewing = Boolean(preview);
 
   // 宏觀陣營總計（一眼看懂上壘 vs 犧牲推進 vs 出局）
   const outTotal = active.probs.K + active.probs.OUT;
   const sacTotal = active.probs.SF + active.probs.SAC;
+  const singleWalkTotal = active.probs.BB + active.probs['1B'] + sacTotal;
   const onBaseTotal = active.probs.BB + active.probs['1B'] + active.probs['2B'] + active.probs['3B'] + active.probs.HR;
   const xbhTotal = active.probs['2B'] + active.probs['3B'] + active.probs.HR;
+
+  const baseOutTotal = current.probs.K + current.probs.OUT;
+  const baseSingleWalkTotal = current.probs.BB + current.probs['1B'] + current.probs.SF + current.probs.SAC;
+  const baseXbhTotal = current.probs['2B'] + current.probs['3B'] + current.probs.HR;
 
   // 我方視角淨優勢值（進攻局：進攻 - 防守；守備局：防守 - 進攻）
   const playerAdvantage = isPlayerOffense ? active.delta : -active.delta;
@@ -238,6 +248,24 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
               <Sparkles className="w-3 h-3" /> 預覽變動中
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setCompactMode((v) => !v)}
+            className="dg-btn px-2 py-0.5 text-[10px] bg-black/35 border-white/20 text-slate-200 hover:border-cyan-400 flex items-center gap-1"
+            title="切換精簡 3 格／詳細 9 格機率顯示"
+          >
+            {compactMode ? (
+              <>
+                <LayoutGrid className="w-3 h-3 text-cyan-300" />
+                <span>展開細項</span>
+              </>
+            ) : (
+              <>
+                <SlidersHorizontal className="w-3 h-3 text-amber-300" />
+                <span>精簡顯示</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -280,56 +308,129 @@ export const ProbabilityBar: React.FC<ProbabilityBarProps> = ({
         </div>
       </div>
 
-      {/* Row 3: Clean Outcome Probability Tiles (Card-Grid Dashboard) */}
-      <div className="grid grid-cols-4 sm:grid-cols-7 lg:grid-cols-8 gap-1.5">
-        {visibleOutcomes.map((meta) => {
-          const val = active.probs[meta.key];
-          const baseVal = current.probs[meta.key];
-          const roundedVal = Math.round(val);
-          const diff = roundedVal - Math.round(baseVal);
-
-          return (
+      {/* Row 3: Compact 3-Zone OR Detailed 9-Outcome Probability Tiles */}
+      {compactMode ? (
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            {
+              key: 'out',
+              label: '出局壓制',
+              sub: 'K + OUT',
+              val: outTotal,
+              diff: Math.round(outTotal) - Math.round(baseOutTotal),
+              tileBorder: 'border-rose-500/45 bg-rose-950/35',
+              textColor: 'text-rose-300',
+              barColor: 'bg-gradient-to-r from-rose-600 to-slate-500',
+            },
+            {
+              key: 'single',
+              label: sacTotal >= 1 ? '上壘／推進' : '安打／保送',
+              sub: sacTotal >= 1 ? 'BB·1B·SF/SAC' : 'BB + 1B',
+              val: singleWalkTotal,
+              diff: Math.round(singleWalkTotal) - Math.round(baseSingleWalkTotal),
+              tileBorder: 'border-emerald-400/50 bg-emerald-950/40',
+              textColor: 'text-emerald-300',
+              barColor: 'bg-gradient-to-r from-sky-500 to-emerald-500',
+            },
+            {
+              key: 'xbh',
+              label: '長打砲火',
+              sub: '2B + 3B + HR',
+              val: xbhTotal,
+              diff: Math.round(xbhTotal) - Math.round(baseXbhTotal),
+              tileBorder: 'border-amber-400/55 bg-orange-950/40',
+              textColor: 'text-amber-300',
+              barColor: 'bg-gradient-to-r from-lime-400 via-amber-400 to-orange-500',
+            },
+          ].map((item) => (
             <div
-              key={meta.key}
-              className={`px-2 py-1.5 rounded border flex flex-col justify-between gap-1 transition-all ${meta.tileBorder} ${
-                isPreviewing && diff !== 0 ? 'ring-1 ring-amber-300/70' : ''
+              key={item.key}
+              className={`px-2.5 py-1.5 rounded border flex flex-col gap-1 transition-all ${item.tileBorder} ${
+                isPreviewing && item.diff !== 0 ? 'ring-1 ring-amber-300/70' : ''
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className={`text-[10px] font-black leading-none ${meta.textColor}`}>
-                  {meta.short}
+                <span className={`text-[11px] font-black leading-none ${item.textColor}`}>
+                  {item.label}
                 </span>
-                <span className="text-[10px] text-[var(--text-muted)] leading-none truncate">
-                  {meta.label}
+                <span className="text-[9px] text-[var(--text-muted)] hidden sm:inline">
+                  {item.sub}
                 </span>
               </div>
-
               <div className="flex items-baseline justify-between gap-1">
-                <span className="font-mono font-black text-sm leading-none text-white">
-                  {roundedVal}%
+                <span className="font-mono font-black text-base leading-none text-white">
+                  {Math.round(item.val)}%
                 </span>
-                {isPreviewing && diff !== 0 && (
+                {isPreviewing && item.diff !== 0 && (
                   <span
-                    className={`font-mono text-[10px] font-black leading-none ${
-                      diff > 0 ? 'text-emerald-300' : 'text-rose-300'
+                    className={`font-mono text-[11px] font-black leading-none ${
+                      item.diff > 0 ? 'text-emerald-300' : 'text-rose-300'
                     }`}
                   >
-                    {diff > 0 ? `+${diff}` : diff}
+                    {item.diff > 0 ? `+${item.diff}` : item.diff}
                   </span>
                 )}
               </div>
-
-              {/* Mini Fill Meter */}
               <div className="w-full h-1.5 rounded-full bg-black/50 overflow-hidden">
                 <div
-                  style={{ width: `${Math.min(100, val)}%` }}
-                  className={`h-full transition-all duration-300 ${meta.barColor}`}
+                  style={{ width: `${Math.min(100, item.val)}%` }}
+                  className={`h-full transition-all duration-300 ${item.barColor}`}
                 />
               </div>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-4 sm:grid-cols-7 lg:grid-cols-8 gap-1.5">
+          {visibleOutcomes.map((meta) => {
+            const val = active.probs[meta.key];
+            const baseVal = current.probs[meta.key];
+            const roundedVal = Math.round(val);
+            const diff = roundedVal - Math.round(baseVal);
+
+            return (
+              <div
+                key={meta.key}
+                className={`px-2 py-1.5 rounded border flex flex-col justify-between gap-1 transition-all ${meta.tileBorder} ${
+                  isPreviewing && diff !== 0 ? 'ring-1 ring-amber-300/70' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className={`text-[10px] font-black leading-none ${meta.textColor}`}>
+                    {meta.short}
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)] leading-none truncate">
+                    {meta.label}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline justify-between gap-1">
+                  <span className="font-mono font-black text-sm leading-none text-white">
+                    {roundedVal}%
+                  </span>
+                  {isPreviewing && diff !== 0 && (
+                    <span
+                      className={`font-mono text-[10px] font-black leading-none ${
+                        diff > 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {diff > 0 ? `+${diff}` : diff}
+                    </span>
+                  )}
+                </div>
+
+                {/* Mini Fill Meter */}
+                <div className="w-full h-1.5 rounded-full bg-black/50 overflow-hidden">
+                  <div
+                    style={{ width: `${Math.min(100, val)}%` }}
+                    className={`h-full transition-all duration-300 ${meta.barColor}`}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Row 4: Active Trigger Chips */}
       {active.triggers.length > 0 && (

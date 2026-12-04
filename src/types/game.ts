@@ -74,6 +74,9 @@ export interface TacticCardDef {
   id: string;
   offName: string;
   defName: string;
+  /** 精簡短標主視覺（一眼掃讀用） */
+  offShort: string;
+  defShort: string;
   cost: number;
   upgradedCost?: number;
   rarity: Rarity;
@@ -363,9 +366,15 @@ export interface MatchState {
   playerPitcherOutStreak: number;
   cardsPlayedThisAb: number;
 
-  /** Current at-bat hidden intent */
+  /** Current at-bat hidden intent & read-mind scouting memory */
   enemyActualPitch: PitchType;
   enemyBatterWeakness: PitchType;
+  /** 敵方目前投手近幾球配球紀錄（換投時重置） */
+  enemyPitchHistory?: PitchType[];
+  /** 敵方各打者整場固定弱點對照表 */
+  enemyBatterWeaknesses?: Record<string, PitchType>;
+  /** 本場已試探或暗號識破揭露弱點的敵方打者 ID 清單 */
+  revealedEnemyBatterIds?: string[];
   pitchRevealed: boolean;
   enemyActiveTactic: EnemyActiveTactic | null;
 

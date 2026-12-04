@@ -81,8 +81,102 @@ export function createEmptyAbMods(): ActiveAtBatModifiers {
   };
 }
 
-function rollPitchType(fastballRate: number, rand: () => number = Math.random): PitchType {
-  return rand() * 100 < fastballRate ? 'fastball' : 'breaking';
+function rollSmartEnemyPitch(
+  pitcher: Pitcher,
+  history: PitchType[],
+  bases: BaseRunners,
+  rand: () => number = Math.random
+): PitchType {
+  let fbRate = pitcher.fastballRate;
+
+  // 1. 防連投慣性：連投 2 顆同球種後，下球換球種機率 +22%
+  if (history.length >= 2) {
+    const last1 = history[history.length - 1];
+    const last2 = history[history.length - 2];
+    if (last1 === 'fastball' && last2 === 'fastball') fbRate -= 22;
+    else if (last1 === 'breaking' && last2 === 'breaking') fbRate += 22;
+  }
+
+  // 2. 危機配球傾向：得點圈有人時偏好投變化球（速球率 -15%）
+  if (hasRISP(bases)) {
+    fbRate -= 15;
+  }
+
+  // 3. 低體力傾向（<40%）：火球派更愛硬拚速球，變化派改以變化球周旋
+  const staPct = ((pitcher.currentStamina ?? pitcher.sta) / Math.max(1, pitcher.sta)) * 100;
+  if (staPct < 40) {
+    fbRate += pitcher.fastballRate >= 60 ? 12 : -12;
+  }
+
+  const clamped = Math.min(90, Math.max(10, fbRate));
+  return rand() * 100 < clamped ? 'fastball' : 'breaking';
+}
+
+function buildEnemyBatterWeaknesses(
+  batters: Batter[],
+  rand: () => number = Math.random
+): Record<string, PitchType> {
+  const map: Record<string, PitchType> = {};
+  for (const b of batters) {
+    let fastballWeakProb = 0.5;
+    if (b.pwr >= b.con + 6) {
+      // 重砲型：75% 易追打變化球
+      fastballWeakProb = 0.25;
+    } else if (b.con >= b.pwr + 4 || b.spd >= 78) {
+      // 巧打快腿型：75% 怕內角速球
+      fastballWeakProb = 0.75;
+    }
+    map[b.id] = rand() < fastballWeakProb ? 'fastball' : 'breaking';
+  }
+  return map;
+}
+
+export function getEnemyBatterWeakness(match: MatchState, batterId: string): PitchType {
+  return match.enemyBatterWeaknesses?.[batterId] ?? match.enemyBatterWeakness;
+}
+
+export function isEnemyBatterWeaknessKnown(match: MatchState, batterId: string): boolean {
+  return Boolean(
+    match.abMods.revealPitch || match.revealedEnemyBatterIds?.includes(batterId)
+  );
+}
+
+export function getEnemyPitchScoutNote(
+  pitcher: Pitcher,
+  history: PitchType[],
+  bases: BaseRunners
+): string {
+  const hints: string[] = [];
+  if (history.length >= 2) {
+    const l1 = history[history.length - 1];
+    const l2 = history[history.length - 2];
+    if (l1 === 'fastball' && l2 === 'fastball') {
+      hints.push('連投 2 速球，下球換變化機率↑');
+    } else if (l1 === 'breaking' && l2 === 'breaking') {
+      hints.push('連投 2 變化球，下球回速球機率↑');
+    }
+  }
+  if (hasRISP(bases)) {
+    hints.push('得點圈偏投變化球');
+  }
+  const staPct = ((pitcher.currentStamina ?? pitcher.sta) / Math.max(1, pitcher.sta)) * 100;
+  if (staPct < 40) {
+    hints.push(pitcher.fastballRate >= 60 ? '體力見底，傾向硬拚速球' : '體力見底，偏靠變化球周旋');
+  }
+  if (hints.length === 0) {
+    return pitcher.fastballRate >= 60
+      ? '常規偏向速球對決'
+      : pitcher.fastballRate <= 40
+      ? '常規偏向變化球引誘'
+      : '速球與變化球均衡配球';
+  }
+  return hints.join(' • ');
+}
+
+export function getEnemyBatterScoutClue(batter: Batter): string {
+  if (batter.pwr >= batter.con + 6) return '重砲傾向：多半易追打變化球？';
+  if (batter.con >= batter.pwr + 4 || batter.spd >= 78) return '巧打快腿：多半怕內角速球？';
+  return '均衡打者：建議先試探或用暗號識破';
 }
 
 function drawCards(
@@ -236,6 +330,9 @@ export function initMatch(
   const { drawn, drawPile, discardPile } = drawCards(shuffledDeck, [], drawCount, rand);
 
   const activeEnemyPitcher = enemyPitchers[0];
+  const emptyBases: BaseRunners = { first: null, second: null, third: null };
+  const enemyBatterWeaknesses = buildEnemyBatterWeaknesses(enemyTeam.batters, rand);
+  const firstEnemyBatterId = enemyTeam.batters[0]?.id ?? '';
 
   const baseState: MatchState = {
     enemyTeam,
@@ -248,7 +345,7 @@ export function initMatch(
     enemyScore: 0,
     inningScoresPlayer: [0],
     inningScoresEnemy: [0],
-    bases: { first: null, second: null, third: null },
+    bases: emptyBases,
     playerBatterIndex: 0,
     enemyBatterIndex: 0,
     playerPitchers,
@@ -276,8 +373,11 @@ export function initMatch(
     halfInningPowerBonus: 0,
     playerPitcherOutStreak: 0,
     cardsPlayedThisAb: 0,
-    enemyActualPitch: rollPitchType(activeEnemyPitcher.fastballRate, rand),
-    enemyBatterWeakness: rand() < 0.5 ? 'fastball' : 'breaking',
+    enemyActualPitch: rollSmartEnemyPitch(activeEnemyPitcher, [], emptyBases, rand),
+    enemyBatterWeakness: enemyBatterWeaknesses[firstEnemyBatterId] ?? 'fastball',
+    enemyPitchHistory: [],
+    enemyBatterWeaknesses,
+    revealedEnemyBatterIds: [],
     pitchRevealed: initialIsOff && firstBatter?.passiveId === 'always_reveal_pitch',
     enemyActiveTactic: null,
     abMods: createEmptyAbMods(),
@@ -939,9 +1039,14 @@ export function calculateClash(
       guessMultOff = hit ? winMult : hasVideoRoom ? 0.9 : batter.passiveId === 'gambler_guess' ? 0.65 : 0.75;
     }
   } else if (!isOff && previewApproach && (previewApproach === 'fastball' || previewApproach === 'breaking')) {
-    const hit = previewApproach === match.enemyBatterWeakness;
-    guessMultDef = hit ? 1.45 : 0.8;
-    if (previewApproach === 'breaking' && hit) kWeightAdd += 12;
+    const weaknessKnown =
+      match.pitchRevealed || mods.revealPitch || isEnemyBatterWeaknessKnown(match, batter.id);
+    if (weaknessKnown) {
+      const actualWeakness = getEnemyBatterWeakness(match, batter.id);
+      const hit = previewApproach === actualWeakness;
+      guessMultDef = hit ? 1.45 : 0.8;
+      if (previewApproach === 'breaking' && hit) kWeightAdd += 12;
+    }
   }
 
   // 單半局失分止血警戒（若對手單半局已狂失 4 分以上，啟動保守深遠守備止血）
@@ -1185,7 +1290,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
       }
       newLogs.unshift({
         id: `log_${Date.now()}_${Math.random()}`,
-        inningText: `${match.inning}上`,
+        inningText: `${match.inning}${getHalfInningLabel(match.playerIsHome, isOff)}`,
         text: res.logText,
         isHighlight: res.success,
       });
@@ -1231,6 +1336,15 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
     }
   }
 
+  const nextRevealedEnemyBatterIds = [...(match.revealedEnemyBatterIds ?? [])];
+  if (!isOff && card.defId === 'T06') {
+    const curEnemyBatter =
+      match.enemyTeam.batters[match.enemyBatterIndex % match.enemyTeam.batters.length];
+    if (curEnemyBatter && !nextRevealedEnemyBatterIds.includes(curEnemyBatter.id)) {
+      nextRevealedEnemyBatterIds.push(curEnemyBatter.id);
+    }
+  }
+
   newLogs.unshift({
     id: `log_${Date.now()}_${Math.random()}`,
     inningText: `${match.inning}${getHalfInningLabel(match.playerIsHome, isOff)}`,
@@ -1250,6 +1364,7 @@ export function playTacticCard(run: RunState, cardUid: string): RunState {
       outs: newOuts,
       abMods: nextMods,
       pitchRevealed: newPitchRevealed,
+      revealedEnemyBatterIds: nextRevealedEnemyBatterIds,
       halfInningPowerBonus: newHalfPower,
       playerPitchers: newPitchers,
       halfInningEnergyRefunds: newHalfRefunds,
@@ -1520,14 +1635,22 @@ export function resolveAtBat(
   // 先判定球路猜拳結果（強制揭露以計入最終威力）
   let guessResult: 'hit' | 'miss' | 'neutral' = 'neutral';
   let forcedRevealMatch: MatchState = { ...match };
+  let newlyScoutedWeakness = false;
+  const nextRevealedEnemyBatterIds = [...(match.revealedEnemyBatterIds ?? [])];
 
   if (isOff && (approach === 'fastball' || approach === 'breaking')) {
     const hit = match.abMods.forceGuessWin || approach === match.enemyActualPitch;
     guessResult = hit ? 'hit' : 'miss';
     forcedRevealMatch = { ...match, pitchRevealed: true };
   } else if (!isOff && (approach === 'fastball' || approach === 'breaking')) {
-    const hit = approach === match.enemyBatterWeakness;
+    const actualWeakness = getEnemyBatterWeakness(match, batter.id);
+    const hit = approach === actualWeakness;
     guessResult = hit ? 'hit' : 'miss';
+    forcedRevealMatch = { ...match, pitchRevealed: true };
+    if (!nextRevealedEnemyBatterIds.includes(batter.id)) {
+      nextRevealedEnemyBatterIds.push(batter.id);
+      newlyScoutedWeakness = true;
+    }
   }
 
   const calc = calculateClash(run, forcedRevealMatch, null, approach);
@@ -2112,6 +2235,21 @@ export function resolveAtBat(
         rng.next
       );
 
+  if (newlyScoutedWeakness) {
+    const wLabel = getEnemyBatterWeakness(match, batter.id) === 'fastball' ? '怕速球' : '怕變化球';
+    bonusText += `（🔍 探明弱點：${wLabel}）`;
+  }
+
+  const nextEnemyPitchHistory =
+    activeEnemyPIdx !== match.activeEnemyPitcherIdx
+      ? []
+      : isOff
+      ? [...(match.enemyPitchHistory ?? []), match.enemyActualPitch].slice(-6)
+      : [...(match.enemyPitchHistory ?? [])];
+
+  const nextEnemyBatterObj =
+    match.enemyTeam.batters[nextEnemyBatterIdx % match.enemyTeam.batters.length];
+
   const updatedMatch: MatchState = {
     ...match,
     inning: nextInning,
@@ -2144,8 +2282,17 @@ export function resolveAtBat(
     enemyRunsSinceRetaliation: newEnemyRunsRetal,
     enemyRetaliationActive: newEnemyRetalActive,
     cardsPlayedThisAb: 0,
-    enemyActualPitch: rollPitchType(nextEnemyPitcher.fastballRate, rng.next),
-    enemyBatterWeakness: rng.next() < 0.5 ? 'fastball' : 'breaking',
+    enemyActualPitch: rollSmartEnemyPitch(
+      nextEnemyPitcher,
+      nextEnemyPitchHistory,
+      newBases,
+      rng.next
+    ),
+    enemyBatterWeakness: nextEnemyBatterObj
+      ? getEnemyBatterWeakness(match, nextEnemyBatterObj.id)
+      : 'fastball',
+    enemyPitchHistory: nextEnemyPitchHistory,
+    revealedEnemyBatterIds: nextRevealedEnemyBatterIds,
     pitchRevealed: nextIsOff && nextBatter.passiveId === 'always_reveal_pitch',
     enemyActiveTactic: nextEnemyTactic,
     abMods: createEmptyAbMods(),

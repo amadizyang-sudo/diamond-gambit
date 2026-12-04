@@ -8,7 +8,14 @@ import {
 } from '../types/game';
 import { TACTIC_MAP, getCardCost } from '../data/tactics';
 import { ENEMY_MODELS } from '../data/enemies';
-import { calculateClash, getTeamTotalCost } from '../engine/gameEngine';
+import {
+  calculateClash,
+  getEnemyBatterScoutClue,
+  getEnemyBatterWeakness,
+  getEnemyPitchScoutNote,
+  getTeamTotalCost,
+  isEnemyBatterWeaknessKnown,
+} from '../engine/gameEngine';
 import { resolveLineupSlotRole } from '../utils/positions';
 import { FieldDiamond } from './FieldDiamond';
 import { ProbabilityBar } from './ProbabilityBar';
@@ -26,6 +33,9 @@ import {
   ChevronLeft,
   Award,
   SkipForward,
+  ListOrdered,
+  ScrollText,
+  Info,
 } from 'lucide-react';
 
 interface MatchViewProps {
@@ -68,6 +78,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
   );
   const [showBullpen, setShowBullpen] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
+  const [mobileDrawer, setMobileDrawer] = useState<'none' | 'lineup' | 'log'>('none');
+  const [showCardProseOnMobile, setShowCardProseOnMobile] = useState(false);
 
   // 新比賽重置摘要開關
   useEffect(() => {
@@ -123,6 +135,13 @@ export const MatchView: React.FC<MatchViewProps> = ({
       : null;
 
   const isFogQuirk = match.enemyTeam.quirkId === 'knuckle_fog' && !match.pitchRevealed;
+  const recentEnemyPitches = (match.enemyPitchHistory ?? []).slice(-3);
+  const enemyPitchScoutNote = getEnemyPitchScoutNote(enemyPitcher, match.enemyPitchHistory ?? [], match.bases);
+  const enemyWeaknessKnown = !isOff
+    ? isEnemyBatterWeaknessKnown(match, currentBatter.id) || match.pitchRevealed
+    : false;
+  const enemyActualWeakness = !isOff ? getEnemyBatterWeakness(match, currentBatter.id) : 'fastball';
+  const enemyBatterClue = !isOff ? getEnemyBatterScoutClue(currentBatter) : '';
   const myTeamCost = getTeamTotalCost(run.lineup, run.pitchers);
   const inningsToShow = Math.max(match.maxInnings, match.inning);
 
@@ -369,8 +388,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   </div>
                   <span className="text-[10px] font-mono">{enemyPitcherStaPct}%</span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                  <span className="text-[var(--text-muted)]">球探配球線索：</span>
+                <div className="mt-1.5 flex items-center justify-between gap-1 text-[11px] flex-wrap">
+                  <span className="text-[var(--text-muted)]">配球情報：</span>
                   {match.pitchRevealed || match.abMods.revealPitch ? (
                     <span className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-400 text-emerald-200 font-black">
                       🔍 100% 鎖定：{match.enemyActualPitch === 'fastball' ? '速球 (Fastball)' : '變化球 (Breaking)'}
@@ -383,6 +402,36 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     </span>
                   )}
                 </div>
+
+                {/* 近 3 球序列與動態球探筆記 */}
+                {!isFogQuirk && (
+                  <div className="mt-1.5 pt-1.5 border-t border-white/10 space-y-1 text-[10px]">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[var(--text-muted)]">近 3 球序列：</span>
+                      {recentEnemyPitches.length === 0 ? (
+                        <span className="text-slate-400">尚無配球紀錄</span>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          {recentEnemyPitches.map((pt, i) => (
+                            <span
+                              key={i}
+                              className={`px-1.5 py-0.2 rounded font-bold border ${
+                                pt === 'fastball'
+                                  ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
+                                  : 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                              }`}
+                            >
+                              {pt === 'fastball' ? '🔥速' : '🌀變'}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-cyan-200/90 leading-snug">
+                      📋 {enemyPitchScoutNote}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div>
@@ -394,12 +443,23 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     CON {currentBatter.con} / PWR {currentBatter.pwr}
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                  <span className="text-[var(--text-muted)]">球探弱點報告：</span>
-                  <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-200 font-bold">
-                    弱點：{match.enemyBatterWeakness === 'fastball' ? '怕內角速球' : '易追打變化球'}
-                  </span>
+                <div className="mt-1.5 flex items-center justify-between gap-1 text-[11px] flex-wrap">
+                  <span className="text-[var(--text-muted)]">打者弱點：</span>
+                  {enemyWeaknessKnown ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 font-black">
+                      🔍 已探明：{enemyActualWeakness === 'fastball' ? '怕內角速球' : '易追打變化球'}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-slate-800/80 border border-white/20 text-amber-200 font-bold">
+                      ❓ 尚未探明（猜球或暗號識破可記住）
+                    </span>
+                  )}
                 </div>
+                {!enemyWeaknessKnown && (
+                  <div className="mt-1 text-[10px] text-cyan-200/90 leading-snug">
+                    📋 球探線索：{enemyBatterClue}
+                  </div>
+                )}
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="text-[10px] text-emerald-300 font-bold">
                     我方 {myActivePitcher.name} 體力
@@ -433,8 +493,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
             </div>
           )}
 
-          {/* Live Play-by-Play Feed */}
-          <div className="flex-1 overflow-y-auto max-h-[118px] space-y-1 pr-1 text-[11px]">
+          {/* Live Play-by-Play Feed (Desktop permanent; Mobile moves to collapsible drawer) */}
+          <div className="hidden lg:block flex-1 overflow-y-auto max-h-[118px] space-y-1 pr-1 text-[11px]">
             {match.logs.map((entry) => (
               <div
                 key={entry.id}
@@ -632,8 +692,68 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
       {/* Row 4: Full 9-Man Lineup | Dual-Sided Tactic Hand | Energy & Deck */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 flex-1 items-stretch">
-        {/* Left: Complete 9-Man Batting Order (No Scroll Clipping!) */}
-        <div className="lg:col-span-3 dg-panel p-2.5 flex flex-col gap-1.5">
+        {/* Mobile Compact Status Strip + Collapsible Drawer Controls (< lg only) */}
+        <div className="lg:hidden dg-panel p-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-mono">
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black flex items-center gap-1">
+              <Zap className="w-3.5 h-3.5 fill-amber-400" />
+              {match.energy}/{match.maxEnergy}
+            </span>
+            <span className="text-[11px] text-slate-300">
+              牌庫 <b>{match.drawPile.length}</b> / 棄 <b>{match.discardPile.length}</b>
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileDrawer((d) => (d === 'lineup' ? 'none' : 'lineup'))}
+              className={`dg-btn px-2 py-1 text-[11px] flex items-center gap-1 ${
+                mobileDrawer === 'lineup'
+                  ? 'bg-amber-500 text-slate-950 font-black'
+                  : 'bg-[var(--bg-panel-alt)] text-slate-200'
+              }`}
+            >
+              <ListOrdered className="w-3.5 h-3.5" />
+              <span>9人打序</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileDrawer((d) => (d === 'log' ? 'none' : 'log'))}
+              className={`dg-btn px-2 py-1 text-[11px] flex items-center gap-1 ${
+                mobileDrawer === 'log'
+                  ? 'bg-cyan-500 text-slate-950 font-black'
+                  : 'bg-[var(--bg-panel-alt)] text-slate-200'
+              }`}
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              <span>賽事日誌</span>
+            </button>
+          </div>
+          {mobileDrawer === 'log' && (
+            <div className="w-full max-h-44 overflow-y-auto space-y-1 pt-2 border-t border-white/10 text-[11px]">
+              {match.logs.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`px-2 py-1 rounded leading-snug ${
+                    entry.isHighlight
+                      ? 'bg-amber-500/15 border-l-2 border-amber-400 text-amber-100 font-bold'
+                      : 'bg-black/20 text-[var(--text-muted)]'
+                  }`}
+                >
+                  <span className="font-mono text-[10px] opacity-70 mr-1.5">[{entry.inningText}]</span>
+                  <span>{entry.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Left: Complete 9-Man Batting Order (Always visible on lg; Collapsible on mobile) */}
+        <div
+          className={`${
+            mobileDrawer === 'lineup' ? 'flex' : 'hidden'
+          } lg:flex lg:col-span-3 dg-panel p-2.5 flex-col gap-1.5 order-2 lg:order-1`}
+        >
           <div className="flex items-center justify-between text-xs font-bold text-[var(--accent-primary)]">
             <span>完整打序輪轉 ({(match.playerBatterIndex % 9) + 1} 棒)</span>
             <span className="text-[10px] text-[var(--text-muted)]">1C·4IF·3OF·1DH</span>
@@ -694,8 +814,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
         </div>
 
         {/* Center: Dual-Sided Tactic Hand */}
-        <div className="lg:col-span-7 dg-panel p-2.5 flex flex-col">
-          <div className="flex items-center justify-between mb-2">
+        <div className="lg:col-span-7 dg-panel p-2.5 flex flex-col order-1 lg:order-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
             <div className="flex items-center gap-2 text-xs font-bold">
               <span
                 className={`px-2 py-0.5 rounded ${
@@ -704,15 +824,25 @@ export const MatchView: React.FC<MatchViewProps> = ({
               >
                 {isOff ? '雙面戰術手牌 • 進攻面' : '雙面戰術手牌 • 守備面'}
               </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
+              <span className="text-[11px] text-[var(--text-muted)] hidden sm:inline">
                 滑鼠移上預覽機率條，點擊消耗能量打出
               </span>
             </div>
-            {match.abMods.playedCardIds.length > 0 && (
-              <span className="text-[11px] font-bold text-emerald-300">
-                本打席已打出 {match.abMods.playedCardIds.length} 張牌
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCardProseOnMobile((v) => !v)}
+                className="sm:hidden dg-btn px-2 py-0.5 text-[10px] bg-black/35 border-white/20 text-slate-200 flex items-center gap-1"
+              >
+                <Info className="w-3 h-3 text-cyan-300" />
+                <span>{showCardProseOnMobile ? '隱藏詳述' : '卡片詳述'}</span>
+              </button>
+              {match.abMods.playedCardIds.length > 0 && (
+                <span className="text-[11px] font-bold text-emerald-300">
+                  本打席已出 {match.abMods.playedCardIds.length} 張
+                </span>
+              )}
+            </div>
           </div>
 
           <div
@@ -720,7 +850,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
             className="animate-card-flip flex flex-wrap sm:flex-nowrap items-stretch gap-2 flex-1 overflow-x-auto pb-1"
           >
             {match.hand.length === 0 ? (
-              <div className="w-full flex items-center justify-center text-xs text-[var(--text-muted)] border border-dashed border-white/15 rounded min-h-[160px]">
+              <div className="w-full flex items-center justify-center text-xs text-[var(--text-muted)] border border-dashed border-white/15 rounded min-h-[140px]">
                 本半局手牌已用盡，請直接選擇球路開球或等換局補牌
               </div>
             ) : (
@@ -740,14 +870,15 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     onMouseEnter={() => affordable && setHoveredCard(card)}
                     onMouseLeave={() => setHoveredCard(null)}
                     disabled={!affordable || match.finished}
-                    className={`dg-btn flex-1 min-w-[138px] max-w-[195px] p-2.5 text-left flex flex-col justify-between relative transition-all ${
+                    title={isOff ? def.offDesc : def.defDesc}
+                    className={`dg-btn flex-1 min-w-[136px] max-w-[195px] p-2.5 text-left flex flex-col justify-between relative transition-all ${
                       isOff
                         ? 'bg-gradient-to-b from-orange-950/90 to-slate-950 border-orange-400/70 hover:border-amber-300'
                         : 'bg-gradient-to-b from-sky-950/90 to-slate-950 border-sky-400/70 hover:border-cyan-300'
                     } ${!affordable ? 'opacity-40 grayscale-[40%]' : 'hover:-translate-y-1.5'}`}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-1 mb-1">
+                      <div className="flex items-start justify-between gap-1 mb-1.5">
                         <span className="font-black text-xs leading-tight text-white">
                           {isOff ? def.offName : def.defName}
                           {card.upgraded && <span className="text-amber-300 ml-0.5">+</span>}
@@ -763,7 +894,23 @@ export const MatchView: React.FC<MatchViewProps> = ({
                         </span>
                       </div>
 
-                      <p className="text-[11px] leading-snug text-slate-200">
+                      {/* 大字短標主視覺 */}
+                      <div
+                        className={`px-1.5 py-1 rounded text-[11px] font-black leading-tight mb-1.5 border ${
+                          isOff
+                            ? 'bg-orange-500/20 border-orange-400/45 text-amber-200'
+                            : 'bg-sky-500/20 border-sky-400/45 text-cyan-200'
+                        }`}
+                      >
+                        {isOff ? def.offShort : def.defShort}
+                      </div>
+
+                      {/* 完整細節說明（手機預設收合降噪，桌機淡色輔助顯示） */}
+                      <p
+                        className={`text-[10px] leading-snug text-slate-300/80 ${
+                          showCardProseOnMobile ? 'block' : 'hidden sm:block'
+                        }`}
+                      >
                         {isOff ? def.offDesc : def.defDesc}
                       </p>
                       {card.upgraded && (
@@ -784,8 +931,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Command Energy & Deck Status */}
-        <div className="lg:col-span-2 dg-panel p-2.5 flex flex-col justify-between gap-2">
+        {/* Right: Command Energy & Deck Status (Desktop full panel; Mobile already shown in compact strip) */}
+        <div className="hidden lg:flex lg:col-span-2 dg-panel p-2.5 flex-col justify-between gap-2 order-3">
           <div className="flex flex-col items-center justify-center py-3 rounded bg-black/30 border border-white/10">
             <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase">
               指揮能量
