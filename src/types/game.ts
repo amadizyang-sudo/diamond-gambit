@@ -413,6 +413,10 @@ export interface MatchState {
   matchBench: Batter | null;
   /** 本場是否已消耗過關鍵代打（每場限 1 次，T10 可解鎖／免費化） */
   pinchHitUsed: boolean;
+  /** 左右病精算師方針：是否已使用本場額外免費代打 */
+  doctrineExtraPinchHitUsed?: boolean;
+  /** 上壘魔球主義方針：是否已觸發本場首次保送 +2G */
+  doctrineFirstWalkGoldUsed?: boolean;
   /** 緊急捕手防呆標記（代打換下 C 且全隊無其他合法 C 補位時，守備基礎壓制力 -10） */
   emergencyCatcher: boolean;
 
@@ -505,6 +509,25 @@ export interface ShopState {
 
 export type GameScreen = 'title' | 'draft' | 'match' | 'shop' | 'victory' | 'gameover';
 
+export type DoctrineId =
+  | 'obp_moneyball'
+  | 'small_market_gm'
+  | 'launch_angle'
+  | 'small_ball'
+  | 'platoon_analytics';
+
+export interface DoctrineDef {
+  id: DoctrineId;
+  name: string;
+  tag: string;
+  starterModelId: string;
+  starterCardId: string;
+  passiveTitle: string;
+  passiveDesc: string;
+  synergyDesc: string;
+  recommendedLineupStyle: 'OBP_SPEED' | 'POWER' | 'MODERN' | 'TRADITIONAL';
+}
+
 export interface RunState {
   screen: GameScreen;
   theme: ThemeId;
@@ -523,6 +546,12 @@ export interface RunState {
   gold: number;
   warScore: number;
   redraftsLeft: number;
+
+  /** 球團董事會任命：本局抽出的 3 個候選建隊方針與目前選定方針 */
+  doctrineOptions?: DoctrineId[];
+  doctrineId?: DoctrineId;
+  /** 選秀室動態替換用的第 13 張主題戰術卡 UID */
+  doctrineStarterCardUid?: string;
 
   lineup: Batter[]; // 9 batters (1C, 4IF, 3OF, 1DH) in batting order 1..9
   bench: Batter | null; // 1 bench batter (half-cost, team_* aura active, 1 pinch hit/match)

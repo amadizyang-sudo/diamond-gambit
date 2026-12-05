@@ -15,6 +15,7 @@ import {
   getEnemyBatterScoutClue,
   getEnemyBatterWeakness,
   getEnemyPitchScoutNote,
+  getPitchGuessMultipliers,
   getPinchHitAvailability,
   getTeamTotalCost,
   isEnemyBatterWeaknessKnown,
@@ -145,8 +146,23 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
   const isFogQuirk = match.enemyTeam.quirkId === 'knuckle_fog' && !match.pitchRevealed;
   const secondBaseSignSteal = isOff && Boolean(match.bases.second?.stealSignTrained);
-  const recentEnemyPitches = (match.enemyPitchHistory ?? []).slice(-3);
-  const enemyPitchScoutNote = getEnemyPitchScoutNote(enemyPitcher, match.enemyPitchHistory ?? [], match.bases);
+  const fullEnemyPitchHistory = match.enemyPitchHistory ?? [];
+  const recentEnemyPitches = fullEnemyPitchHistory.slice(-3);
+  const consecutiveTwoFastballs =
+    !isFogQuirk &&
+    fullEnemyPitchHistory.length >= 2 &&
+    fullEnemyPitchHistory[fullEnemyPitchHistory.length - 1] === 'fastball' &&
+    fullEnemyPitchHistory[fullEnemyPitchHistory.length - 2] === 'fastball';
+  const consecutiveTwoBreaking =
+    !isFogQuirk &&
+    fullEnemyPitchHistory.length >= 2 &&
+    fullEnemyPitchHistory[fullEnemyPitchHistory.length - 1] === 'breaking' &&
+    fullEnemyPitchHistory[fullEnemyPitchHistory.length - 2] === 'breaking';
+  const enemyPitchScoutNote = getEnemyPitchScoutNote(enemyPitcher, fullEnemyPitchHistory, match.bases);
+  const { winMult: offGuessWinMult } = getPitchGuessMultipliers(
+    isOff && currentBatter.passiveId === 'gambler_guess',
+    run.models.some((m) => m.id === 'M15')
+  );
   const enemyWeaknessKnown = !isOff
     ? isEnemyBatterWeaknessKnown(match, currentBatter.id) || match.pitchRevealed
     : false;
@@ -419,11 +435,22 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 {/* 近 3 球序列、肢體語言氣泡與動態球探筆記 */}
                 {!isFogQuirk && (
                   <div className="mt-1.5 pt-1.5 border-t border-white/10 space-y-1 text-[10px]">
-                    <div className="flex items-center justify-between gap-1 flex-wrap">
+                    <div
+                      className="flex items-center justify-between gap-1 flex-wrap"
+                      title={
+                        consecutiveTwoFastballs
+                          ? '已連投 2 顆速球，下一球變化球機率大幅提升'
+                          : consecutiveTwoBreaking
+                          ? '已連投 2 顆變化球，下一球速球機率大幅提升'
+                          : undefined
+                      }
+                    >
                       <span className="text-[var(--text-muted)]">近 3 球序列：</span>
                       {recentEnemyPitches.length === 0 ? (
                         <div className="flex items-center gap-1">
-                          <span className="text-slate-400">首球待投</span>
+                          <span className="px-1.5 py-0.2 rounded font-bold border border-sky-400/50 bg-sky-500/15 text-sky-200">
+                            🆕 初登板
+                          </span>
                           <span className="text-slate-500">→</span>
                           <span className="px-1.5 py-0.2 rounded font-black border border-amber-400/60 bg-amber-500/20 text-amber-200">
                             ❓
@@ -642,9 +669,18 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('fastball')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-orange-500 to-orange-700 text-white"
+                title={
+                  consecutiveTwoFastballs ? '已連投 2 顆速球，下一球速球機率大幅下降' : undefined
+                }
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-orange-500 to-orange-700 text-white inline-flex items-center gap-1"
               >
-                🔥 鎖定速球 <span className="text-[10px] opacity-90">(猜中×1.5)</span>
+                <span>🔥 鎖定速球</span>
+                <span className="text-[10px] opacity-90">(猜中×{offGuessWinMult})</span>
+                {consecutiveTwoFastballs && (
+                  <span className="text-[10px] text-amber-200 font-black" title="連投 2 速球，機率下降">
+                    ▼
+                  </span>
+                )}
               </button>
               <button
                 onClick={() => {
@@ -654,9 +690,18 @@ export const MatchView: React.FC<MatchViewProps> = ({
                 onMouseEnter={() => setHoveredApproach('breaking')}
                 onMouseLeave={() => setHoveredApproach(undefined)}
                 disabled={match.finished}
-                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-purple-500 to-purple-700 text-white"
+                title={
+                  consecutiveTwoBreaking ? '已連投 2 顆變化球，下一球變化球機率大幅下降' : undefined
+                }
+                className="dg-btn px-3 py-2 text-xs bg-gradient-to-b from-purple-500 to-purple-700 text-white inline-flex items-center gap-1"
               >
-                🌀 鎖定變化球 <span className="text-[10px] opacity-90">(猜中×1.5)</span>
+                <span>🌀 鎖定變化球</span>
+                <span className="text-[10px] opacity-90">(猜中×{offGuessWinMult})</span>
+                {consecutiveTwoBreaking && (
+                  <span className="text-[10px] text-amber-200 font-black" title="連投 2 變化球，機率下降">
+                    ▼
+                  </span>
+                )}
               </button>
               <button
                 onClick={() => {

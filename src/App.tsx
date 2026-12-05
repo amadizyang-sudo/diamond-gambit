@@ -4,6 +4,7 @@ import {
   Batter,
   DefenseApproach,
   DifficultyId,
+  DoctrineId,
   InningLength,
   LayoutMode,
   LineupSlotRole,
@@ -19,6 +20,7 @@ import {
 import { generateRandomStarterRoster } from './data/players';
 import { createCardInstance, createStarterDeck } from './data/tactics';
 import { SABERMETRIC_MODELS } from './data/models';
+import { DOCTRINES, DOCTRINE_MAP } from './data/doctrines';
 import { getEnemyForStage } from './data/enemies';
 import {
   applyVoucherToBatter,
@@ -217,19 +219,20 @@ export function App() {
     const chosenSeed = normalizeSeed(explicitSeed !== undefined ? explicitSeed : seedInput);
     const rng = createSeededRng(chosenSeed, 0);
     const { lineup, bench, pitchers } = generateRandomStarterRoster(rng.next);
-    const commonModels = shuffle(
-      SABERMETRIC_MODELS.filter((m) => m.rarity === 'common'),
-      rng.next
-    );
-    const starterModel = commonModels[0] ? [{ ...commonModels[0] }] : [];
+    const doctrineOptions = shuffle(DOCTRINES, rng.next)
+      .slice(0, 3)
+      .map((d) => d.id);
+    const initialDoctrineId = doctrineOptions[0];
+    const initialDoctrine = DOCTRINE_MAP[initialDoctrineId];
+    const foundModel = SABERMETRIC_MODELS.find((m) => m.id === initialDoctrine.starterModelId);
+    const starterModel = foundModel ? [{ ...foundModel }] : [];
+    const starterCard = createCardInstance(initialDoctrine.starterCardId);
 
     const initialTxs: RosterTransaction[] = [
       makeTx(
         1,
         'draft',
-        `開局隨機抽籤完成（種子 ${chosenSeed}）：先發投手【${pitchers[0].name}】、中心四棒【${lineup[3].name}】、板凳奇兵【${bench.name}】${
-          starterModel[0] ? `、起始模型【${starterModel[0].name}】` : ''
-        }`
+        `開局隨機抽籤完成（種子 ${chosenSeed}）：先發投手【${pitchers[0].name}】、中心四棒【${lineup[3].name}】、板凳奇兵【${bench.name}】`
       ),
     ];
 
@@ -246,9 +249,12 @@ export function App() {
       bench,
       pitchers,
       models: starterModel,
-      deck: createStarterDeck(),
+      deck: [...createStarterDeck(), starterCard],
       gold: 6,
       redraftsLeft: 1,
+      doctrineOptions,
+      doctrineId: initialDoctrineId,
+      doctrineStarterCardUid: starterCard.uid,
       matchHistory: [],
       rosterTransactions: initialTxs,
       seasonBatterStats: {},
@@ -355,11 +361,31 @@ export function App() {
     });
   };
 
+  const handleSelectDoctrine = (doctrineId: DoctrineId) => {
+    soundEngine.playCardFlip();
+    setRun((prev) => {
+      if (prev.screen !== 'draft' || prev.doctrineId === doctrineId) return prev;
+      const doc = DOCTRINE_MAP[doctrineId];
+      const foundModel = SABERMETRIC_MODELS.find((m) => m.id === doc.starterModelId);
+      const nextStarterCard = createCardInstance(doc.starterCardId);
+      const filteredDeck = prev.doctrineStarterCardUid
+        ? prev.deck.filter((c) => c.uid !== prev.doctrineStarterCardUid)
+        : prev.deck;
+      return {
+        ...prev,
+        doctrineId,
+        doctrineStarterCardUid: nextStarterCard.uid,
+        models: foundModel ? [{ ...foundModel }] : [],
+        deck: [...filteredDeck, nextStarterCard],
+      };
+    });
+  };
+
   const handleAutoArrangeLineup = (style: LineupStyle) => {
     soundEngine.playMultiplierChime(2);
     setRun((prev) => ({
       ...prev,
-      lineup: generateAutoLineup(prev.lineup, style, true),
+      lineup: generateAutoLineup(prev.lineup, style, true, prev.doctrineId),
     }));
   };
 
@@ -393,11 +419,30 @@ export function App() {
   const handleStartMatch = () => {
     soundEngine.playBatCrack('normal');
     setRun((prev) => {
-      const enemy = getEnemyForStage(prev.stage, prev.difficulty ?? 'pro');
-      const rng = createSeededRng(prev.seed, prev.rngStep);
-      const match = initMatch(prev, enemy, rng.next);
+      let prepared = prev;
+      if (prev.screen === 'draft' && prev.stage === 1 && prev.doctrineId) {
+        const doc = DOCTRINE_MAP[prev.doctrineId];
+        const bonusGold = prev.doctrineId === 'small_market_gm' ? 4 : 0;
+        prepared = {
+          ...prev,
+          gold: prev.gold + bonusGold,
+          rosterTransactions: [
+            ...prev.rosterTransactions,
+            makeTx(
+              1,
+              'draft',
+              `董事會任命方針【${doc.name}】：獲得模型【${prev.models[0]?.name ?? doc.starterModelId}】＋主題戰術卡${
+                bonusGold > 0 ? `＋起始資金 +${bonusGold}G` : ''
+              }`
+            ),
+          ],
+        };
+      }
+      const enemy = getEnemyForStage(prepared.stage, prepared.difficulty ?? 'pro');
+      const rng = createSeededRng(prepared.seed, prepared.rngStep);
+      const match = initMatch(prepared, enemy, rng.next);
       return {
-        ...prev,
+        ...prepared,
         rngStep: rng.getStep(),
         screen: 'match',
         shop: null,
@@ -793,7 +838,7 @@ export function App() {
       <TopBar
         run={run}
         triggeredModelIds={triggeredModelIds}
-        canSellModels={run.screen === 'shop' || run.screen === 'draft'}
+        canSellModels={run.screen === 'shop'}
         onChangeTheme={(theme) => setRun((p) => ({ ...p, theme }))}
         onToggleSound={() => setRun((p) => ({ ...p, soundEnabled: !p.soundEnabled }))}
         onOpenRoster={() => setShowRosterModal(true)}
@@ -805,6 +850,7 @@ export function App() {
       {run.screen === 'draft' && (
         <DraftView
           run={run}
+          onSelectDoctrine={handleSelectDoctrine}
           onRedraft={handleRedraft}
           onReorderBatter={handleReorderBatter}
           onChangeSlotRole={handleChangeSlotRole}
