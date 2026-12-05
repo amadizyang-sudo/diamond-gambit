@@ -416,30 +416,50 @@ export const MatchView: React.FC<MatchViewProps> = ({
                   )}
                 </div>
 
-                {/* 近 3 球序列與動態球探筆記 */}
+                {/* 近 3 球序列、肢體語言氣泡與動態球探筆記 */}
                 {!isFogQuirk && (
                   <div className="mt-1.5 pt-1.5 border-t border-white/10 space-y-1 text-[10px]">
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center justify-between gap-1 flex-wrap">
                       <span className="text-[var(--text-muted)]">近 3 球序列：</span>
                       {recentEnemyPitches.length === 0 ? (
-                        <span className="text-slate-400">尚無配球紀錄</span>
-                      ) : (
                         <div className="flex items-center gap-1">
+                          <span className="text-slate-400">首球待投</span>
+                          <span className="text-slate-500">→</span>
+                          <span className="px-1.5 py-0.2 rounded font-black border border-amber-400/60 bg-amber-500/20 text-amber-200">
+                            ❓
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1 flex-wrap">
                           {recentEnemyPitches.map((pt, i) => (
-                            <span
-                              key={i}
-                              className={`px-1.5 py-0.2 rounded font-bold border ${
-                                pt === 'fastball'
-                                  ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
-                                  : 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                              }`}
-                            >
-                              {pt === 'fastball' ? '🔥速' : '🌀變'}
-                            </span>
+                            <React.Fragment key={i}>
+                              <span
+                                className={`px-1.5 py-0.2 rounded font-bold border ${
+                                  pt === 'fastball'
+                                    ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
+                                    : 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                                }`}
+                              >
+                                {pt === 'fastball' ? '🔥速' : '🌀變'}
+                              </span>
+                              <span className="text-slate-500">→</span>
+                            </React.Fragment>
                           ))}
+                          <span
+                            title="下一球待猜測"
+                            className="px-1.5 py-0.2 rounded font-black border border-amber-400/60 bg-amber-500/20 text-amber-200 animate-pulse"
+                          >
+                            ❓
+                          </span>
                         </div>
                       )}
                     </div>
+                    {match.enemyBodyLanguageTell && (
+                      <div className="px-2 py-1 rounded-md bg-amber-500/15 border border-amber-400/55 text-amber-100 font-bold leading-snug flex items-start gap-1.5">
+                        <span className="shrink-0">💬</span>
+                        <span>「{match.enemyBodyLanguageTell}」</span>
+                      </div>
+                    )}
                     <div className="text-cyan-200/90 leading-snug">
                       📋 {enemyPitchScoutNote}
                     </div>
@@ -492,6 +512,56 @@ export const MatchView: React.FC<MatchViewProps> = ({
                     ⚠️ 緊急捕手代守中：本場守備基礎壓制力 -10
                   </div>
                 )}
+
+                {/* 敵方 1～9 棒打線情蒐預覽列 */}
+                <div className="mt-2 pt-1.5 border-t border-white/10">
+                  <div className="flex items-center justify-between text-[10px] mb-1">
+                    <span className="text-[var(--text-muted)] font-bold">敵方 1～9 棒打線情蒐</span>
+                    {(match.enemyPlateAppearances ?? 0) >= match.enemyTeam.batters.length ? (
+                      <span className="text-emerald-300 font-bold">第 2 輪・全線已識破</span>
+                    ) : (
+                      <span className="text-slate-400">第 2 輪自動識破</span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {match.enemyTeam.batters.map((eb, idx) => {
+                      const isCurrentEnemy = idx === match.enemyBatterIndex % match.enemyTeam.batters.length;
+                      const known = isEnemyBatterWeaknessKnown(match, eb.id) || match.pitchRevealed;
+                      const weak = getEnemyBatterWeakness(match, eb.id);
+                      return (
+                        <div
+                          key={eb.id}
+                          title={`${idx + 1}棒 ${eb.name}（CON ${eb.con} / PWR ${eb.pwr}）`}
+                          className={`px-1.5 py-0.5 rounded border text-[9px] flex items-center justify-between gap-1 truncate ${
+                            isCurrentEnemy
+                              ? 'border-rose-400 bg-rose-500/20 text-white font-black'
+                              : 'border-white/10 bg-black/25 text-slate-300'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {isCurrentEnemy ? '▶' : `${idx + 1}.`}
+                            {eb.name}
+                          </span>
+                          <span className="shrink-0 font-bold">
+                            {known ? (
+                              weak === 'fastball' ? (
+                                <span className="text-orange-300" title="怕內角速球">
+                                  🔥速
+                                </span>
+                              ) : (
+                                <span className="text-purple-300" title="怕邊角變化">
+                                  🌀變
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-amber-300/80">❓</span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </div>

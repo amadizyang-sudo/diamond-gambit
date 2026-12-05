@@ -68,7 +68,7 @@
 
 ## 三、引擎已實作的 `passiveId`（自動掃描 `gameEngine.ts`）
 
-`always_platoon`、`always_reveal_pitch`、`auto_steal_king`、`balanced_boost`、`bargain_lefty_killer`、`bases_loaded_god`、`bunt_hit_boost`、`bunt_master`、`cards_played_mult`、`cp_final_inning`、`dp_king`、`drain_enemy_sta`、`empty_eye`、`gambler_guess`、`hit_draw_steal`、`hr_team_buff`、`k_heal_gold`、`k_powers_batter`、`knuckleball_shield`、`leadoff_energy`、`long_reliever`、`ninja_bunt`、`onbase_boost_next`、`pitcher_vs_left`、`pitcher_vs_right`、`revenge_k`、`risp_reliever`、`rp_runners_boost`、`runners_power`、`sac_fly_no_out`、`sac_fly_specialist`、`sandman_closer`、`sf_or_2b_gold`、`sp_fastball_king`、`sp_groundball`、`super_utility_swiss`、`team_def_aura`、`team_extra_draw`、`team_match_gold`、`team_stamina_save`、`two_out_bomb`、`two_way_legend`、`utility_slot_adapt`、`vs_lefty`、`vs_righty`、`walk_boost_energy`、`walk_gold`
+`always_platoon`、`always_reveal_pitch`、`auto_steal_king`、`balanced_boost`、`bargain_lefty_killer`、`bases_loaded_god`、`bunt_hit_boost`、`bunt_master`、`cards_played_mult`、`cp_breaking_ace`、`cp_final_inning`、`cp_lefty_specialist`、`dh_or_pinch_power`、`dp_king`、`drain_enemy_sta`、`empty_eye`、`gambler_guess`、`hit_draw_steal`、`hr_team_buff`、`k_heal_gold`、`k_powers_batter`、`knuckleball_shield`、`leadoff_energy`、`long_reliever`、`ninja_bunt`、`onbase_boost_next`、`pitcher_vs_left`、`pitcher_vs_right`、`revenge_k`、`risp_reliever`、`rp_runners_boost`、`runners_power`、`sac_fly_no_out`、`sac_fly_specialist`、`sandman_closer`、`sf_or_2b_gold`、`sp_fastball_king`、`sp_groundball`、`super_utility_swiss`、`team_def_aura`、`team_extra_draw`、`team_match_gold`、`team_stamina_save`、`two_out_bomb`、`two_way_legend`、`utility_bench_spark`、`utility_slot_adapt`、`vs_lefty`、`vs_righty`、`walk_boost_energy`、`walk_gold`
 
 ---
 

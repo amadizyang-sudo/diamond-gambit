@@ -5,6 +5,7 @@ import {
   DefenseApproach,
   DifficultyId,
   InningLength,
+  LayoutMode,
   LineupSlotRole,
   OffenseApproach,
   Pitcher,
@@ -153,8 +154,24 @@ function loadSavedRun(): RunState | null {
   return null;
 }
 
+const LAYOUT_MODE_KEY = 'diamond_gambit_layout_v1';
+
+function loadInitialLayoutMode(): LayoutMode {
+  try {
+    const saved = localStorage.getItem(LAYOUT_MODE_KEY);
+    if (saved === 'desktop' || saved === 'mobile') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+    return 'desktop';
+  }
+  return 'mobile';
+}
+
 export function App() {
   const [run, setRun] = useState<RunState>(() => createInitialTitleState());
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>(() => loadInitialLayoutMode());
   const [seedInput, setSeedInput] = useState<string>('');
   const [savedMeta, setSavedMeta] = useState<{ exists: boolean; seed?: string }>(() => {
     const saved = loadSavedRun();
@@ -164,10 +181,19 @@ export function App() {
   const [triggeredModelIds, setTriggeredModelIds] = useState<string[]>([]);
   const [copiedCornerSeed, setCopiedCornerSeed] = useState(false);
 
-  // Apply CSS theme to document root
+  // Apply CSS theme & layout mode to document root
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', run.theme);
   }, [run.theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-layout', layoutMode);
+    try {
+      localStorage.setItem(LAYOUT_MODE_KEY, layoutMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [layoutMode]);
 
   // Sync audio enabled flag
   useEffect(() => {
@@ -741,12 +767,14 @@ export function App() {
     return (
       <TitleScreen
         theme={run.theme}
+        layoutMode={layoutMode}
         inningLength={run.inningLength}
         difficulty={run.difficulty}
         seedInput={seedInput}
         hasSavedRun={savedMeta.exists}
         savedSeed={savedMeta.seed}
         onChangeTheme={(theme: ThemeId) => setRun((p) => ({ ...p, theme }))}
+        onChangeLayoutMode={setLayoutMode}
         onChangeInningLength={(inningLength: InningLength) => setRun((p) => ({ ...p, inningLength }))}
         onChangeDifficulty={(difficulty: DifficultyId) => setRun((p) => ({ ...p, difficulty }))}
         onChangeSeedInput={setSeedInput}
@@ -757,7 +785,11 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col p-2.5 pb-12 gap-2.5 max-w-[1440px] mx-auto dg-scanlines relative">
+    <div
+      className={`min-h-screen flex flex-col p-2.5 pb-12 gap-2.5 mx-auto dg-scanlines relative ${
+        layoutMode === 'desktop' ? 'max-w-[1860px] w-full px-4 sm:px-6' : 'max-w-[1440px]'
+      }`}
+    >
       <TopBar
         run={run}
         triggeredModelIds={triggeredModelIds}

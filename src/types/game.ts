@@ -1,4 +1,5 @@
 export type ThemeId = 'retro' | 'statcast' | 'pixel';
+export type LayoutMode = 'desktop' | 'mobile';
 export type InningLength = 3 | 5 | 9;
 export type DifficultyId = 'rookie' | 'pro' | 'hof';
 
@@ -453,6 +454,10 @@ export interface MatchState {
   enemyBatterWeakness: PitchType;
   /** 敵方目前投手近幾球配球紀錄（換投時重置） */
   enemyPitchHistory?: PitchType[];
+  /** 敵投體力 < 40% 時觸發的肢體語言氣泡提示（70% 機率顯示，Stage 5 迷霧除外） */
+  enemyBodyLanguageTell?: string | null;
+  /** 敵方本場已完成的打席數（用於判斷第 2 輪打線循環自動情蒐） */
+  enemyPlateAppearances?: number;
   /** 敵方各打者整場固定弱點對照表 */
   enemyBatterWeaknesses?: Record<string, PitchType>;
   /** 本場已試探或暗號識破揭露弱點的敵方打者 ID 清單 */

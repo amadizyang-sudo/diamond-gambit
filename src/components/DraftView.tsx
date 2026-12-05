@@ -34,41 +34,61 @@ export const DraftView: React.FC<DraftViewProps> = ({
   onAutoArrangeLineup,
   onStartMatch,
 }) => {
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [dragSource, setDragSource] = useState<number | 'bench' | null>(null);
+  const [overTarget, setOverTarget] = useState<number | 'bench' | null>(null);
   const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
+  const [benchSwapMode, setBenchSwapMode] = useState(false);
 
   const firstEnemy = getEnemyForStage(run.stage, run.difficulty ?? 'pro');
   const myCost = getTeamTotalCost(run.lineup, run.pitchers, run.bench);
 
-  const handleDragStart = (e: React.DragEvent<HTMLDivElement>, idx: number) => {
-    setDragIndex(idx);
+  const handleDragStart = (e: React.DragEvent<HTMLDivElement>, source: number | 'bench') => {
+    setDragSource(source);
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(idx));
+    e.dataTransfer.setData('text/plain', String(source));
   };
 
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>, idx: number) => {
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>, target: number | 'bench') => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (overIndex !== idx) {
-      setOverIndex(idx);
+    if (overTarget !== target) {
+      setOverTarget(target);
     }
   };
 
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>, toIdx: number) => {
+  const handleDropOnStarter = (e: React.DragEvent<HTMLDivElement>, toIdx: number) => {
     e.preventDefault();
     const rawFrom = e.dataTransfer.getData('text/plain');
-    const fromIdx = dragIndex !== null ? dragIndex : Number(rawFrom);
-    if (!Number.isNaN(fromIdx) && fromIdx !== toIdx) {
-      onReorderBatter(fromIdx, toIdx);
+    const source = dragSource !== null ? dragSource : rawFrom === 'bench' ? 'bench' : Number(rawFrom);
+    if (source === 'bench') {
+      if (run.bench && planBatterReplacement(run.lineup, toIdx, run.bench)) {
+        onSwapWithBench(toIdx);
+        setBenchSwapMode(false);
+      }
+    } else if (typeof source === 'number' && !Number.isNaN(source) && source !== toIdx) {
+      onReorderBatter(source, toIdx);
     }
-    setDragIndex(null);
-    setOverIndex(null);
+    setDragSource(null);
+    setOverTarget(null);
+  };
+
+  const handleDropOnBench = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const rawFrom = e.dataTransfer.getData('text/plain');
+    const source = dragSource !== null ? dragSource : rawFrom === 'bench' ? 'bench' : Number(rawFrom);
+    if (typeof source === 'number' && !Number.isNaN(source) && run.bench) {
+      if (planBatterReplacement(run.lineup, source, run.bench)) {
+        onSwapWithBench(source);
+        setBenchSwapMode(false);
+      }
+    }
+    setDragSource(null);
+    setOverTarget(null);
   };
 
   const handleDragEnd = () => {
-    setDragIndex(null);
-    setOverIndex(null);
+    setDragSource(null);
+    setOverTarget(null);
   };
 
   return (
@@ -137,8 +157,12 @@ export const DraftView: React.FC<DraftViewProps> = ({
           <div className="space-y-1.5">
             {run.lineup.map((b, idx) => {
               const role = resolveLineupSlotRole(b);
-              const isDragging = dragIndex === idx;
-              const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
+              const isDragging = dragSource === idx;
+              const isStarterDropTarget =
+                overTarget === idx && typeof dragSource === 'number' && dragSource !== idx;
+              const benchSwapPlan = run.bench ? planBatterReplacement(run.lineup, idx, run.bench) : null;
+              const isBenchDragOver = dragSource === 'bench' && overTarget === idx;
+              const isBenchSwapSelectable = benchSwapMode && Boolean(benchSwapPlan);
 
               return (
                 <div
@@ -147,15 +171,31 @@ export const DraftView: React.FC<DraftViewProps> = ({
                   onDragStart={(e) => handleDragStart(e, idx)}
                   onDragOver={(e) => handleDragOver(e, idx)}
                   onDragLeave={() => {
-                    if (overIndex === idx) setOverIndex(null);
+                    if (overTarget === idx) setOverTarget(null);
                   }}
-                  onDrop={(e) => handleDrop(e, idx)}
+                  onDrop={(e) => handleDropOnStarter(e, idx)}
                   onDragEnd={handleDragEnd}
-                  className={`p-2 rounded border flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs transition-all cursor-grab active:cursor-grabbing ${
+                  onClick={() => {
+                    if (benchSwapMode && benchSwapPlan) {
+                      onSwapWithBench(idx);
+                      setBenchSwapMode(false);
+                    }
+                  }}
+                  className={`p-2 rounded border flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs transition-all ${
+                    isBenchSwapSelectable ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+                  } ${
                     isDragging
                       ? 'opacity-45 border-dashed border-amber-400 bg-amber-500/10'
-                      : isDropTarget
+                      : isBenchDragOver
+                      ? benchSwapPlan
+                        ? 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/70 scale-[1.01]'
+                        : 'border-rose-500/60 bg-rose-950/25 opacity-60'
+                      : isStarterDropTarget
                       ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/60 scale-[1.01]'
+                      : isBenchSwapSelectable
+                      ? 'border-indigo-400/80 bg-indigo-500/15 ring-1 ring-indigo-400/60 hover:bg-indigo-500/25'
+                      : benchSwapMode && !benchSwapPlan
+                      ? 'bg-black/20 border-white/5 opacity-45'
                       : 'bg-black/25 border-white/10 hover:border-amber-400/50 hover:bg-black/35'
                   }`}
                 >
@@ -215,14 +255,15 @@ export const DraftView: React.FC<DraftViewProps> = ({
                       <button
                         type="button"
                         draggable={false}
-                        disabled={!planBatterReplacement(run.lineup, idx, run.bench)}
+                        disabled={!benchSwapPlan}
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           onSwapWithBench(idx);
+                          setBenchSwapMode(false);
                         }}
                         title={
-                          planBatterReplacement(run.lineup, idx, run.bench)
+                          benchSwapPlan
                             ? `與板凳【${run.bench.name}】互換先發`
                             : '守位編制不符，無法直接與板凳互換'
                         }
@@ -238,53 +279,99 @@ export const DraftView: React.FC<DraftViewProps> = ({
           </div>
 
           {/* Bench Batter Slot */}
-          {run.bench && (
-            <div className="mt-1 pt-2 border-t border-white/15 space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-black text-indigo-300">
-                  板凳奇兵（1 Bench • 半價計薪 {Math.floor(run.bench.cost * 0.5)}G / 原價 {run.bench.cost}G）
-                </span>
-                <span className="text-[10px] text-[var(--text-muted)]">
-                  每場限代打 1 次・團隊光環 (team_*) 坐板凳依然生效
-                </span>
-              </div>
-              <div className="p-2 rounded border border-indigo-400/40 bg-indigo-950/30 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 font-black text-[10px] shrink-0">
-                    BENCH
+          {run.bench && (() => {
+            const benchDropValid =
+              typeof dragSource === 'number' && Boolean(planBatterReplacement(run.lineup, dragSource, run.bench));
+            const isBenchOver = overTarget === 'bench' && typeof dragSource === 'number';
+            return (
+              <div className="mt-1 pt-2 border-t border-white/15 space-y-1">
+                <div className="flex items-center justify-between text-xs gap-2 flex-wrap">
+                  <span className="font-black text-indigo-300">
+                    板凳奇兵（1 Bench • 半價計薪 {Math.floor(run.bench.cost * 0.5)}G / 原價 {run.bench.cost}G）
                   </span>
-                  <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black shrink-0 ${POS_STYLE[run.bench.position]}`}>
-                    {run.bench.position}
+                  <span className="text-[10px] text-indigo-200/80">
+                    {benchSwapMode
+                      ? '✨ 請點擊上方亮框的先發球員完成互換（再點板凳取消）'
+                      : '可拖曳至先發棒次，或點擊此卡選擇先發互換'}
                   </span>
-                  <div className="min-w-0">
-                    <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
-                      <span>{run.bench.name}</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-slate-200">
-                        {run.bench.bats === 'S' ? '兩打' : run.bench.bats === 'L' ? '左打' : '右打'}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] truncate">
-                      {run.bench.passiveDesc}
+                </div>
+                <div
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, 'bench')}
+                  onDragOver={(e) => handleDragOver(e, 'bench')}
+                  onDragLeave={() => {
+                    if (overTarget === 'bench') setOverTarget(null);
+                  }}
+                  onDrop={handleDropOnBench}
+                  onDragEnd={handleDragEnd}
+                  onClick={() => setBenchSwapMode((v) => !v)}
+                  title="拖曳到上方先發列，或點擊後選擇欲互換的先發球員"
+                  className={`p-2 rounded border flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs transition-all cursor-grab active:cursor-grabbing ${
+                    dragSource === 'bench'
+                      ? 'opacity-45 border-dashed border-indigo-400 bg-indigo-500/15'
+                      : isBenchOver
+                      ? benchDropValid
+                        ? 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/70 scale-[1.01]'
+                        : 'border-rose-500/60 bg-rose-950/25 opacity-60'
+                      : benchSwapMode
+                      ? 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/60'
+                      : 'border-indigo-400/40 bg-indigo-950/30 hover:border-indigo-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <GripVertical className="w-4 h-4 text-indigo-300/70 shrink-0" />
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 font-black text-[10px] shrink-0">
+                      BENCH
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black shrink-0 ${POS_STYLE[run.bench.position]}`}>
+                      {run.bench.position}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                        <span>{run.bench.name}</span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-slate-200">
+                          {run.bench.bats === 'S' ? '兩打' : run.bench.bats === 'L' ? '左打' : '右打'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {run.bench.passiveDesc}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0 ml-auto">
-                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
-                    CON <span className="text-sm">{run.bench.con}</span>
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
-                    EYE <span className="text-sm">{run.bench.eye}</span>
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
-                    PWR <span className="text-sm">{run.bench.pwr}</span>
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
-                    SPD <span className="text-sm">{run.bench.spd}</span>
-                  </span>
+                  <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0 ml-auto">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                      CON <span className="text-sm">{run.bench.con}</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                      EYE <span className="text-sm">{run.bench.eye}</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                      PWR <span className="text-sm">{run.bench.pwr}</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                      SPD <span className="text-sm">{run.bench.spd}</span>
+                    </span>
+                    <button
+                      type="button"
+                      draggable={false}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setBenchSwapMode((v) => !v);
+                      }}
+                      className={`dg-btn px-2 py-0.5 text-[10px] font-sans ${
+                        benchSwapMode
+                          ? 'bg-indigo-500 text-white border-indigo-300'
+                          : 'bg-indigo-500/25 border-indigo-400/60 text-indigo-100'
+                      }`}
+                    >
+                      {benchSwapMode ? '取消互換' : '⇄ 換上先發'}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Right: Pitching Staff & Match 1 Scout Report */}

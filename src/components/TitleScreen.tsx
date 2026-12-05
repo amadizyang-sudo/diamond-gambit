@@ -1,17 +1,19 @@
 import React from 'react';
-import { DifficultyId, InningLength, ThemeId } from '../types/game';
+import { DifficultyId, InningLength, LayoutMode, ThemeId } from '../types/game';
 import { DIFFICULTY_CONFIGS } from '../data/enemies';
-import { Play, RotateCcw, Palette, Clock, Sparkles, Dices, Hash, Flame } from 'lucide-react';
+import { Play, RotateCcw, Palette, Clock, Sparkles, Dices, Hash, Flame, Monitor, Smartphone } from 'lucide-react';
 import { generateRandomSeed } from '../utils/rng';
 
 interface TitleScreenProps {
   theme: ThemeId;
+  layoutMode: LayoutMode;
   inningLength: InningLength;
   difficulty: DifficultyId;
   seedInput: string;
   hasSavedRun: boolean;
   savedSeed?: string;
   onChangeTheme: (t: ThemeId) => void;
+  onChangeLayoutMode: (mode: LayoutMode) => void;
   onChangeInningLength: (len: InningLength) => void;
   onChangeDifficulty: (d: DifficultyId) => void;
   onChangeSeedInput: (val: string) => void;
@@ -35,12 +37,14 @@ const DIFF_ORDER: DifficultyId[] = ['rookie', 'pro', 'hof'];
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   theme,
+  layoutMode,
   inningLength,
   difficulty,
   seedInput,
   hasSavedRun,
   savedSeed,
   onChangeTheme,
+  onChangeLayoutMode,
   onChangeInningLength,
   onChangeDifficulty,
   onChangeSeedInput,
@@ -51,7 +55,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 dg-scanlines">
-      <div className="dg-panel max-w-2xl w-full p-5 sm:p-7 flex flex-col gap-4">
+      <div className={`dg-panel w-full p-5 sm:p-7 flex flex-col gap-4 ${layoutMode === 'desktop' ? 'max-w-3xl' : 'max-w-2xl'}`}>
         {/* Hero Title */}
         <div className="text-center space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-bold">
@@ -157,6 +161,51 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   );
                 })}
               </div>
+            </div>
+          </div>
+
+          {/* Layout Mode Toggle: Desktop (Large Font & Wide) vs Mobile (Compact) */}
+          <div className="pt-2 border-t border-white/10 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              <span className="font-bold text-[var(--accent-primary)] flex items-center gap-1">
+                {layoutMode === 'desktop' ? (
+                  <Monitor className="w-3.5 h-3.5" />
+                ) : (
+                  <Smartphone className="w-3.5 h-3.5" />
+                )}
+                畫面顯示模式
+              </span>
+              <span className="text-[var(--text-muted)]">
+                {layoutMode === 'desktop'
+                  ? '已放大全站字體與微標籤，並放寬版面善用電腦寬螢幕'
+                  : '標準緊湊比例，適合手機直向／小視窗瀏覽'}
+              </span>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChangeLayoutMode('desktop')}
+                className={`dg-btn flex-1 px-2.5 py-1.5 text-xs flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  layoutMode === 'desktop'
+                    ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
+                    : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                電腦版（大字寬螢幕）
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeLayoutMode('mobile')}
+                className={`dg-btn flex-1 px-2.5 py-1.5 text-xs flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  layoutMode === 'mobile'
+                    ? 'bg-[var(--accent-primary)] text-slate-950 font-black'
+                    : 'bg-[var(--bg-panel-alt)] text-[var(--text-main)]'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                手機版（緊湊標準）
+              </button>
             </div>
           </div>
         </div>

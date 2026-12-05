@@ -150,6 +150,47 @@ function rollSmartEnemyPitch(
   return rand() * 100 < clamped ? 'fastball' : 'breaking';
 }
 
+function rollEnemyBodyLanguageTell(
+  pitcher: Pitcher,
+  quirkId: string | undefined,
+  rand: () => number = Math.random
+): string | null {
+  if (quirkId === 'knuckle_fog') return null;
+  const staPct = ((pitcher.currentStamina ?? pitcher.sta) / Math.max(1, pitcher.sta)) * 100;
+  if (staPct >= 40) return null;
+  if (rand() >= 0.7) return null;
+  return pitcher.fastballRate >= 60
+    ? '呼吸急促，準備靠直球硬拚……'
+    : '頻頻擦汗，握球刻意藏在手套深處……';
+}
+
+function tryCatcherAutoScout(
+  lineup: Batter[],
+  enemyBatter: Batter | undefined,
+  weaknesses: Record<string, PitchType>,
+  fallbackWeakness: PitchType,
+  revealedIds: string[],
+  rand: () => number = Math.random
+): { revealedIds: string[]; scoutedCatcherName?: string; scoutedCatcherEye?: number; weakness?: PitchType } {
+  if (!enemyBatter || revealedIds.includes(enemyBatter.id)) {
+    return { revealedIds };
+  }
+  const catcher = lineup.find((b) => resolveLineupSlotRole(b) === 'C');
+  if (!catcher || catcher.eye < 70) {
+    return { revealedIds };
+  }
+  if (rand() >= 0.4) {
+    return { revealedIds };
+  }
+  const weakness = weaknesses[enemyBatter.id] ?? fallbackWeakness;
+  return {
+    revealedIds: [...revealedIds, enemyBatter.id],
+    scoutedCatcherName: catcher.name,
+    scoutedCatcherEye: catcher.eye,
+    weakness,
+  };
+}
+
 function buildEnemyBatterWeaknesses(
   batters: Batter[],
   rand: () => number = Math.random
@@ -174,8 +215,12 @@ export function getEnemyBatterWeakness(match: MatchState, batterId: string): Pit
 }
 
 export function isEnemyBatterWeaknessKnown(match: MatchState, batterId: string): boolean {
+  const secondTimeThrough =
+    (match.enemyPlateAppearances ?? 0) >= Math.max(1, match.enemyTeam.batters.length);
   return Boolean(
-    match.abMods.revealPitch || match.revealedEnemyBatterIds?.includes(batterId)
+    match.abMods.revealPitch ||
+      secondTimeThrough ||
+      match.revealedEnemyBatterIds?.includes(batterId)
   );
 }
 
@@ -378,7 +423,37 @@ export function initMatch(
   const activeEnemyPitcher = enemyPitchers[0];
   const emptyBases: BaseRunners = { first: null, second: null, third: null };
   const enemyBatterWeaknesses = buildEnemyBatterWeaknesses(enemyTeam.batters, rand);
-  const firstEnemyBatterId = enemyTeam.batters[0]?.id ?? '';
+  const firstEnemyBatter = enemyTeam.batters[0];
+  const firstEnemyBatterId = firstEnemyBatter?.id ?? '';
+  const initialLogs: MatchState['logs'] = [
+    {
+      id: 'log_start',
+      inningText: '賽前',
+      text: `開球！抽籤決定我方【${playerIsHome ? '後攻（主隊）' : '先攻（客隊）'}】對陣【${enemyTeam.name}】（${enemyTeam.quirkTitle}）`,
+      isHighlight: true,
+    },
+  ];
+  let initialRevealedEnemyBatterIds: string[] = [];
+  if (!initialIsOff) {
+    const scoutRes = tryCatcherAutoScout(
+      matchLineup,
+      firstEnemyBatter,
+      enemyBatterWeaknesses,
+      enemyBatterWeaknesses[firstEnemyBatterId] ?? 'fastball',
+      initialRevealedEnemyBatterIds,
+      rand
+    );
+    initialRevealedEnemyBatterIds = scoutRes.revealedIds;
+    if (scoutRes.scoutedCatcherName && firstEnemyBatter) {
+      const wLabel = scoutRes.weakness === 'fastball' ? '怕內角速球' : '易追打變化球';
+      initialLogs.unshift({
+        id: 'log_catcher_scout_init',
+        inningText: `1${getHalfInningLabel(playerIsHome, initialIsOff)}`,
+        text: `🧢【捕手暗號識破】先發捕手 ${scoutRes.scoutedCatcherName}（EYE ${scoutRes.scoutedCatcherEye}）看穿首棒 ${firstEnemyBatter.name} 弱點（${wLabel}）！`,
+        isHighlight: true,
+      });
+    }
+  }
 
   const baseState: MatchState = {
     enemyTeam,
@@ -429,22 +504,17 @@ export function initMatch(
     enemyActualPitch: rollSmartEnemyPitch(activeEnemyPitcher, [], emptyBases, rand),
     enemyBatterWeakness: enemyBatterWeaknesses[firstEnemyBatterId] ?? 'fastball',
     enemyPitchHistory: [],
+    enemyBodyLanguageTell: rollEnemyBodyLanguageTell(activeEnemyPitcher, enemyTeam.quirkId, rand),
+    enemyPlateAppearances: 0,
     enemyBatterWeaknesses,
-    revealedEnemyBatterIds: [],
+    revealedEnemyBatterIds: initialRevealedEnemyBatterIds,
     pitchRevealed: initialIsOff && firstBatter?.passiveId === 'always_reveal_pitch',
     enemyActiveTactic: null,
     abMods: createEmptyAbMods(),
     autoSimMode: 'off',
     autoPauseReason: null,
     lastResultBanner: null,
-    logs: [
-      {
-        id: 'log_start',
-        inningText: '賽前',
-        text: `開球！抽籤決定我方【${playerIsHome ? '後攻（主隊）' : '先攻（客隊）'}】對陣【${enemyTeam.name}】（${enemyTeam.quirkTitle}）`,
-        isHighlight: true,
-      },
-    ],
+    logs: initialLogs,
     stats: {
       playerTotals: { hits: 0, hr: 0, bb: 0, k: 0, sfSac: 0, dp: 0 },
       enemyTotals: { hits: 0, hr: 0, bb: 0, k: 0, sfSac: 0, dp: 0 },
@@ -1188,7 +1258,8 @@ export function calculateClash(
   const hasVideoRoom = run.models.some((m) => m.id === 'M15');
   const isGambler = batter.passiveId === 'gambler_guess';
   const winMult = isGambler && hasVideoRoom ? 2.35 : hasVideoRoom ? 2.1 : isGambler ? 1.85 : 1.5;
-  const loseMult = isGambler && hasVideoRoom ? 0.75 : hasVideoRoom ? 0.9 : isGambler ? 0.65 : 0.75;
+  const loseMult =
+    hasVideoRoom && !isGambler ? 0.9 : isGambler && hasVideoRoom ? 0.82 : isGambler ? 0.72 : 0.82;
 
   const hasSecondBaseSignSteal = isOff && Boolean(match.bases.second?.stealSignTrained);
   if (isOff && previewApproach && (previewApproach === 'fastball' || previewApproach === 'breaking')) {
@@ -2756,6 +2827,34 @@ export function resolveAtBat(
 
   const nextEnemyBatterObj =
     match.enemyTeam.batters[nextEnemyBatterIdx % match.enemyTeam.batters.length];
+  const nextEnemyPlateAppearances = (match.enemyPlateAppearances ?? 0) + (!isOff ? 1 : 0);
+
+  let finalRevealedEnemyBatterIds = nextRevealedEnemyBatterIds;
+  if (!finished && !nextIsOff && nextIsOff !== isOff) {
+    const scoutRes = tryCatcherAutoScout(
+      lineups,
+      nextEnemyBatterObj,
+      match.enemyBatterWeaknesses ?? {},
+      match.enemyBatterWeakness,
+      finalRevealedEnemyBatterIds,
+      rng.next
+    );
+    finalRevealedEnemyBatterIds = scoutRes.revealedIds;
+    if (scoutRes.scoutedCatcherName && nextEnemyBatterObj) {
+      const wLabel = scoutRes.weakness === 'fastball' ? '怕內角速球' : '易追打變化球';
+      newLogs.unshift({
+        id: `log_catcher_scout_${Date.now()}_${rng.next()}`,
+        inningText: `${nextInning}${getHalfInningLabel(playerIsHome, nextIsOff)}`,
+        text: `🧢【捕手暗號識破】先發捕手 ${scoutRes.scoutedCatcherName}（EYE ${scoutRes.scoutedCatcherEye}）看穿首棒 ${nextEnemyBatterObj.name} 弱點（${wLabel}）！`,
+        isHighlight: true,
+      });
+    }
+  }
+
+  const nextEnemyBodyLanguageTell =
+    !finished && nextIsOff
+      ? rollEnemyBodyLanguageTell(nextEnemyPitcher, match.enemyTeam.quirkId, rng.next)
+      : null;
 
   const updatedMatch: MatchState = {
     ...match,
@@ -2803,7 +2902,9 @@ export function resolveAtBat(
       ? getEnemyBatterWeakness(match, nextEnemyBatterObj.id)
       : 'fastball',
     enemyPitchHistory: nextEnemyPitchHistory,
-    revealedEnemyBatterIds: nextRevealedEnemyBatterIds,
+    enemyBodyLanguageTell: nextEnemyBodyLanguageTell,
+    enemyPlateAppearances: nextEnemyPlateAppearances,
+    revealedEnemyBatterIds: finalRevealedEnemyBatterIds,
     pitchRevealed:
       nextIsOff &&
       (nextBatter.passiveId === 'always_reveal_pitch' ||

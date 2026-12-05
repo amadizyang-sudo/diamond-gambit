@@ -52,7 +52,7 @@
 | B11 | 老將「拉打叔」 | 專打右投 | OF | L | 左打重砲 | 3 | 55 | 58 | 76 | 35 | `vs_righty` | 面對右投時，進攻倍率 ×1.25 |
 | B13 | 阿哲「高飛犧牲男」 | 護送達人 | OF | R | 高飛犧牲 | 3 | 64 | 50 | 58 | 50 | `sac_fly_specialist` | 得點圈有人（二或三壘）時威力 +15；三壘有人 <2 出局 SF 權重 +45 |
 | B14 | 外野深飛客 | 深遠飛球 | OF | L | 高飛犧牲 | 3 | 60 | 55 | 66 | 45 | `sf_or_2b_gold` | 擊出高飛犧牲打 (SF) 或二壘安打時，獲得 2G |
-| B19 | 瘋狂賭徒打者 | 猜球豪賭 | OF | R | 猜拳特化 | 3 | 50 | 42 | 70 | 64 | `gambler_guess` | 猜中 ×1.85，猜錯 ×0.65（若持有模型 M15 球探暗號室，猜中升至 ×2.35、猜錯 ×0.75） |
+| B19 | 瘋狂賭徒打者 | 猜球豪賭 | OF | R | 猜拳特化 | 3 | 50 | 42 | 70 | 64 | `gambler_guess` | 猜中 ×1.85，猜錯 ×0.72（若持有模型 M15 球探暗號室，猜中升至 ×2.35、猜錯 ×0.82） |
 | B20 | 好人卡工具人「阿豪」 | 隨叫隨到 | UT | S | 萬能工具人 | 3 | 62 | 64 | 42 | 68 | `utility_slot_adapt` | 站 IF 全隊壓制 +12；站 OF 壘上有人 ×1.25；站 DH 上壘 +1G |
 | B21 | 老邁代打重砲 | 代打重砲 | DH | R | 指定重砲 | 3 | 46 | 66 | 80 | 20 | `dh_or_pinch_power` | 站 DH 與代打時進攻威力 +15；非 DH 守位時威力 -15 |
 | B22 | 紅土多面手「阿明」 | 板凳奇兵 | UT | L | 萬能工具人 | 3 | 60 | 58 | 48 | 72 | `utility_bench_spark` | 站 IF 雙殺率 +8%；站 OF 速度視作 +12；作為板凳代打上場本打席 ×1.35 |
@@ -76,7 +76,7 @@
 
 ## 三、引擎已實作的 `passiveId`（自動掃描 `gameEngine.ts`）
 
-`always_platoon`、`always_reveal_pitch`、`auto_steal_king`、`balanced_boost`、`bargain_lefty_killer`、`bases_loaded_god`、`bunt_hit_boost`、`bunt_master`、`cards_played_mult`、`cp_final_inning`、`dp_king`、`drain_enemy_sta`、`empty_eye`、`gambler_guess`、`hit_draw_steal`、`hr_team_buff`、`k_heal_gold`、`k_powers_batter`、`knuckleball_shield`、`leadoff_energy`、`long_reliever`、`ninja_bunt`、`onbase_boost_next`、`pitcher_vs_left`、`pitcher_vs_right`、`revenge_k`、`risp_reliever`、`rp_runners_boost`、`runners_power`、`sac_fly_no_out`、`sac_fly_specialist`、`sandman_closer`、`sf_or_2b_gold`、`sp_fastball_king`、`sp_groundball`、`super_utility_swiss`、`team_def_aura`、`team_extra_draw`、`team_match_gold`、`team_stamina_save`、`two_out_bomb`、`two_way_legend`、`utility_slot_adapt`、`vs_lefty`、`vs_righty`、`walk_boost_energy`、`walk_gold`
+`always_platoon`、`always_reveal_pitch`、`auto_steal_king`、`balanced_boost`、`bargain_lefty_killer`、`bases_loaded_god`、`bunt_hit_boost`、`bunt_master`、`cards_played_mult`、`cp_breaking_ace`、`cp_final_inning`、`cp_lefty_specialist`、`dh_or_pinch_power`、`dp_king`、`drain_enemy_sta`、`empty_eye`、`gambler_guess`、`hit_draw_steal`、`hr_team_buff`、`k_heal_gold`、`k_powers_batter`、`knuckleball_shield`、`leadoff_energy`、`long_reliever`、`ninja_bunt`、`onbase_boost_next`、`pitcher_vs_left`、`pitcher_vs_right`、`revenge_k`、`risp_reliever`、`rp_runners_boost`、`runners_power`、`sac_fly_no_out`、`sac_fly_specialist`、`sandman_closer`、`sf_or_2b_gold`、`sp_fastball_king`、`sp_groundball`、`super_utility_swiss`、`team_def_aura`、`team_extra_draw`、`team_match_gold`、`team_stamina_save`、`two_out_bomb`、`two_way_legend`、`utility_bench_spark`、`utility_slot_adapt`、`vs_lefty`、`vs_righty`、`walk_boost_energy`、`walk_gold`
 
 ---
 
@@ -101,7 +101,7 @@
     {"id":"B11","name":"老將「拉打叔」","nickname":"專打右投","position":"OF","bats":"L","tag":"左打重砲","cost":3,"con":55,"eye":58,"pwr":76,"spd":35,"passiveId":"vs_righty","passiveDesc":"面對右投時，進攻倍率 ×1.25"},
     {"id":"B13","name":"阿哲「高飛犧牲男」","nickname":"護送達人","position":"OF","bats":"R","tag":"高飛犧牲","cost":3,"con":64,"eye":50,"pwr":58,"spd":50,"passiveId":"sac_fly_specialist","passiveDesc":"得點圈有人（二或三壘）時威力 +15；三壘有人 <2 出局 SF 權重 +45"},
     {"id":"B14","name":"外野深飛客","nickname":"深遠飛球","position":"OF","bats":"L","tag":"高飛犧牲","cost":3,"con":60,"eye":55,"pwr":66,"spd":45,"passiveId":"sf_or_2b_gold","passiveDesc":"擊出高飛犧牲打 (SF) 或二壘安打時，獲得 2G"},
-    {"id":"B19","name":"瘋狂賭徒打者","nickname":"猜球豪賭","position":"OF","bats":"R","tag":"猜拳特化","cost":3,"con":50,"eye":42,"pwr":70,"spd":64,"passiveId":"gambler_guess","passiveDesc":"猜中 ×1.85，猜錯 ×0.65（若持有模型 M15 球探暗號室，猜中升至 ×2.35、猜錯 ×0.75）"},
+    {"id":"B19","name":"瘋狂賭徒打者","nickname":"猜球豪賭","position":"OF","bats":"R","tag":"猜拳特化","cost":3,"con":50,"eye":42,"pwr":70,"spd":64,"passiveId":"gambler_guess","passiveDesc":"猜中 ×1.85，猜錯 ×0.72（若持有模型 M15 球探暗號室，猜中升至 ×2.35、猜錯 ×0.82）"},
     {"id":"B20","name":"好人卡工具人「阿豪」","nickname":"隨叫隨到","position":"UT","bats":"S","tag":"萬能工具人","cost":3,"con":62,"eye":64,"pwr":42,"spd":68,"passiveId":"utility_slot_adapt","passiveDesc":"站 IF 全隊壓制 +12；站 OF 壘上有人 ×1.25；站 DH 上壘 +1G"},
     {"id":"B21","name":"老邁代打重砲","nickname":"代打重砲","position":"DH","bats":"R","tag":"指定重砲","cost":3,"con":46,"eye":66,"pwr":80,"spd":20,"passiveId":"dh_or_pinch_power","passiveDesc":"站 DH 與代打時進攻威力 +15；非 DH 守位時威力 -15"},
     {"id":"B22","name":"紅土多面手「阿明」","nickname":"板凳奇兵","position":"UT","bats":"L","tag":"萬能工具人","cost":3,"con":60,"eye":58,"pwr":48,"spd":72,"passiveId":"utility_bench_spark","passiveDesc":"站 IF 雙殺率 +8%；站 OF 速度視作 +12；作為板凳代打上場本打席 ×1.35"}

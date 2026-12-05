@@ -35,9 +35,10 @@ export const RosterModal: React.FC<RosterModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<'lineup' | 'pitchers' | 'deck'>('lineup');
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [dragSource, setDragSource] = useState<number | 'bench' | null>(null);
+  const [overTarget, setOverTarget] = useState<number | 'bench' | null>(null);
   const [swapBatterIdx, setSwapBatterIdx] = useState<number | null>(null);
+  const [benchSwapMode, setBenchSwapMode] = useState(false);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -76,7 +77,9 @@ export const RosterModal: React.FC<RosterModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)] mb-2">
                 <span>
                   編制：1 捕手 (C) + 4 內野手 (IF) + 3 外野手 (OF) + 1 指定打擊 (DH)。
-                  {canReorder ? '拖曳調整棒次，點擊守位標籤可調度守位。' : '比賽進行中僅供檢視。'}
+                  {canReorder
+                    ? '拖曳調整棒次或與板凳互換，點擊守位標籤可調度守位。'
+                    : '比賽進行中僅供檢視（換人請使用賽場「代打」功能）。'}
                 </span>
                 {canReorder && (
                   <div className="flex items-center gap-1.5">
@@ -99,48 +102,77 @@ export const RosterModal: React.FC<RosterModalProps> = ({
               </div>
               {run.lineup.map((b, idx) => {
                 const role = resolveLineupSlotRole(b);
-                const isDragging = dragIndex === idx;
-                const isDropTarget = overIndex === idx && dragIndex !== null && dragIndex !== idx;
+                const isDragging = dragSource === idx;
+                const isStarterDropTarget =
+                  overTarget === idx && typeof dragSource === 'number' && dragSource !== idx;
+                const benchSwapPlan =
+                  canReorder && run.bench ? planBatterReplacement(run.lineup, idx, run.bench) : null;
+                const isBenchDragOver = canReorder && dragSource === 'bench' && overTarget === idx;
+                const isBenchSwapSelectable = canReorder && benchSwapMode && Boolean(benchSwapPlan);
                 return (
                   <div
                     key={`${b.id}_${idx}`}
                     draggable={canReorder}
                     onDragStart={(e) => {
                       if (!canReorder) return;
-                      setDragIndex(idx);
+                      setDragSource(idx);
                       e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', String(idx));
                     }}
                     onDragOver={(e) => {
                       if (!canReorder) return;
                       e.preventDefault();
-                      if (overIndex !== idx) setOverIndex(idx);
+                      if (overTarget !== idx) setOverTarget(idx);
                     }}
                     onDragLeave={() => {
-                      if (overIndex === idx) setOverIndex(null);
+                      if (overTarget === idx) setOverTarget(null);
                     }}
                     onDrop={(e) => {
                       if (!canReorder) return;
                       e.preventDefault();
                       const raw = e.dataTransfer.getData('text/plain');
-                      const from = dragIndex !== null ? dragIndex : Number(raw);
-                      if (!Number.isNaN(from) && from !== idx) {
-                        onReorderBatter(from, idx);
+                      const source =
+                        dragSource !== null ? dragSource : raw === 'bench' ? 'bench' : Number(raw);
+                      if (source === 'bench') {
+                        if (run.bench && planBatterReplacement(run.lineup, idx, run.bench)) {
+                          onSwapWithBench(idx);
+                          setBenchSwapMode(false);
+                        }
+                      } else if (typeof source === 'number' && !Number.isNaN(source) && source !== idx) {
+                        onReorderBatter(source, idx);
                       }
-                      setDragIndex(null);
-                      setOverIndex(null);
+                      setDragSource(null);
+                      setOverTarget(null);
                     }}
                     onDragEnd={() => {
-                      setDragIndex(null);
-                      setOverIndex(null);
+                      setDragSource(null);
+                      setOverTarget(null);
+                    }}
+                    onClick={() => {
+                      if (isBenchSwapSelectable) {
+                        onSwapWithBench(idx);
+                        setBenchSwapMode(false);
+                      }
                     }}
                     className={`p-2 rounded border flex items-center justify-between gap-2 text-xs transition-all ${
-                      canReorder ? 'cursor-grab active:cursor-grabbing' : ''
+                      isBenchSwapSelectable
+                        ? 'cursor-pointer'
+                        : canReorder
+                        ? 'cursor-grab active:cursor-grabbing'
+                        : ''
                     } ${
                       isDragging
                         ? 'opacity-45 border-dashed border-amber-400 bg-amber-500/10'
-                        : isDropTarget
+                        : isBenchDragOver
+                        ? benchSwapPlan
+                          ? 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/70'
+                          : 'border-rose-500/60 bg-rose-950/25 opacity-60'
+                        : isStarterDropTarget
                         ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/50'
+                        : isBenchSwapSelectable
+                        ? 'border-indigo-400/80 bg-indigo-500/15 ring-1 ring-indigo-400/60 hover:bg-indigo-500/25'
+                        : canReorder && benchSwapMode && !benchSwapPlan
+                        ? 'bg-black/20 border-white/5 opacity-45'
                         : 'bg-black/30 border-white/10'
                     }`}
                   >
@@ -221,12 +253,18 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                         <button
                           type="button"
                           draggable={false}
-                          disabled={!planBatterReplacement(run.lineup, idx, run.bench)}
+                          disabled={!benchSwapPlan}
                           onMouseDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
                             onSwapWithBench(idx);
+                            setBenchSwapMode(false);
                           }}
+                          title={
+                            benchSwapPlan
+                              ? `與板凳【${run.bench.name}】互換先發`
+                              : '守位編制不符，無法直接與板凳互換'
+                          }
                           className="dg-btn px-1.5 py-0.5 text-[10px] font-sans bg-indigo-500/20 border-indigo-400/50 text-indigo-200"
                         >
                           ⇄板凳
@@ -237,58 +275,144 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                 );
               })}
 
-              {run.bench && (
-                <div className="mt-2 pt-2 border-t border-white/15">
-                  <div className="text-xs font-black text-indigo-300 mb-1.5">
-                    板凳奇兵（半價計薪 {Math.floor(run.bench.cost * 0.5)}G • 團隊光環坐板凳依然生效）
-                  </div>
-                  <div className="p-2 rounded border border-indigo-400/40 bg-indigo-950/30 flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 font-black text-[10px] shrink-0">
-                        BENCH
-                      </span>
-                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${POS_STYLE[run.bench.position]}`}>
-                        {run.bench.convertedToUt ? 'UT★' : run.bench.position}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
-                          <span>
-                            {run.bench.name} ({run.bench.bats === 'S' ? '兩打' : run.bench.bats === 'L' ? '左打' : '右打'}) • {run.bench.cost}G
-                          </span>
-                          {run.bench.stealSignTrained && (
-                            <span className="text-[10px] px-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200">
-                              🔍二壘暗號
-                            </span>
-                          )}
-                          {run.bench.trainingBadge && (
-                            <span
-                              title={TRAINING_BADGE_META[run.bench.trainingBadge].desc}
-                              className={`text-[10px] px-1 rounded border font-bold ${TRAINING_BADGE_META[run.bench.trainingBadge].badgeClass}`}
-                            >
-                              {TRAINING_BADGE_META[run.bench.trainingBadge].short}
-                            </span>
-                          )}
+              {run.bench && (() => {
+                const benchDropValid =
+                  canReorder &&
+                  typeof dragSource === 'number' &&
+                  Boolean(planBatterReplacement(run.lineup, dragSource, run.bench));
+                const isBenchOver = canReorder && overTarget === 'bench' && typeof dragSource === 'number';
+                return (
+                  <div className="mt-2 pt-2 border-t border-white/15">
+                    <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
+                      <div className="text-xs font-black text-indigo-300">
+                        板凳奇兵（半價計薪 {Math.floor(run.bench.cost * 0.5)}G • 團隊光環坐板凳依然生效）
+                      </div>
+                      {canReorder && (
+                        <div className="text-[10px] text-indigo-200/80">
+                          {benchSwapMode
+                            ? '✨ 請點擊上方亮框的先發球員完成互換（再點板凳取消）'
+                            : '可拖曳至先發棒次，或點擊此卡選擇先發互換'}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)]">{run.bench.passiveDesc}</div>
+                      )}
+                    </div>
+                    <div
+                      draggable={canReorder}
+                      onDragStart={(e) => {
+                        if (!canReorder) return;
+                        setDragSource('bench');
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', 'bench');
+                      }}
+                      onDragOver={(e) => {
+                        if (!canReorder) return;
+                        e.preventDefault();
+                        if (overTarget !== 'bench') setOverTarget('bench');
+                      }}
+                      onDragLeave={() => {
+                        if (overTarget === 'bench') setOverTarget(null);
+                      }}
+                      onDrop={(e) => {
+                        if (!canReorder) return;
+                        e.preventDefault();
+                        const raw = e.dataTransfer.getData('text/plain');
+                        const source =
+                          dragSource !== null ? dragSource : raw === 'bench' ? 'bench' : Number(raw);
+                        if (typeof source === 'number' && !Number.isNaN(source) && run.bench) {
+                          if (planBatterReplacement(run.lineup, source, run.bench)) {
+                            onSwapWithBench(source);
+                            setBenchSwapMode(false);
+                          }
+                        }
+                        setDragSource(null);
+                        setOverTarget(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragSource(null);
+                        setOverTarget(null);
+                      }}
+                      onClick={() => {
+                        if (canReorder) setBenchSwapMode((v) => !v);
+                      }}
+                      className={`p-2 rounded border flex items-center justify-between gap-2 text-xs transition-all ${
+                        canReorder ? 'cursor-grab active:cursor-grabbing' : ''
+                      } ${
+                        dragSource === 'bench'
+                          ? 'opacity-45 border-dashed border-indigo-400 bg-indigo-500/15'
+                          : isBenchOver
+                          ? benchDropValid
+                            ? 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/70'
+                            : 'border-rose-500/60 bg-rose-950/25 opacity-60'
+                          : canReorder && benchSwapMode
+                          ? 'border-indigo-400 bg-indigo-500/25 ring-2 ring-indigo-400/60'
+                          : 'border-indigo-400/40 bg-indigo-950/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {canReorder && <GripVertical className="w-4 h-4 text-indigo-300/70 shrink-0" />}
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/60 text-indigo-200 font-black text-[10px] shrink-0">
+                          BENCH
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${POS_STYLE[run.bench.position]}`}>
+                          {run.bench.convertedToUt ? 'UT★' : run.bench.position}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-bold text-white flex items-center gap-1.5 flex-wrap">
+                            <span>
+                              {run.bench.name} ({run.bench.bats === 'S' ? '兩打' : run.bench.bats === 'L' ? '左打' : '右打'}) • {run.bench.cost}G
+                            </span>
+                            {run.bench.stealSignTrained && (
+                              <span className="text-[10px] px-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200">
+                                🔍二壘暗號
+                              </span>
+                            )}
+                            {run.bench.trainingBadge && (
+                              <span
+                                title={TRAINING_BADGE_META[run.bench.trainingBadge].desc}
+                                className={`text-[10px] px-1 rounded border font-bold ${TRAINING_BADGE_META[run.bench.trainingBadge].badgeClass}`}
+                              >
+                                {TRAINING_BADGE_META[run.bench.trainingBadge].short}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">{run.bench.passiveDesc}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                          CON <span className="text-sm">{run.bench.con}</span>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                          EYE <span className="text-sm">{run.bench.eye}</span>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
+                          PWR <span className="text-sm">{run.bench.pwr}</span>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                          SPD <span className="text-sm">{run.bench.spd}</span>
+                        </span>
+                        {canReorder && (
+                          <button
+                            type="button"
+                            draggable={false}
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setBenchSwapMode((v) => !v);
+                            }}
+                            className={`dg-btn px-2 py-0.5 text-[10px] font-sans ${
+                              benchSwapMode
+                                ? 'bg-indigo-500 text-white border-indigo-300'
+                                : 'bg-indigo-500/25 border-indigo-400/60 text-indigo-100'
+                            }`}
+                          >
+                            {benchSwapMode ? '取消' : '⇄ 換先發'}
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 font-mono text-xs font-black shrink-0">
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300">
-                        CON <span className="text-sm">{run.bench.con}</span>
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300">
-                        EYE <span className="text-sm">{run.bench.eye}</span>
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-400">
-                        PWR <span className="text-sm">{run.bench.pwr}</span>
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
-                        SPD <span className="text-sm">{run.bench.spd}</span>
-                      </span>
-                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </>
           )}
 

@@ -93,6 +93,26 @@
   box-sizing: border-box;
 }
 
+/* 電腦版寬螢幕大字體模式 */
+html[data-layout="desktop"] {
+  font-size: 18px;
+}
+
+html[data-layout="desktop"] [class*="text-[9px]"] {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+html[data-layout="desktop"] [class*="text-[10px]"] {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+html[data-layout="desktop"] [class*="text-[11px]"] {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 body {
   margin: 0;
   background-color: var(--bg-main);
